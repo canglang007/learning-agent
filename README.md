@@ -297,7 +297,7 @@ notes/              自用设计与复盘笔记（不提交）
 | [上下文管理](docs/context-management.md) | 每步预算、协议归档与图片淘汰 |
 | [学习状态与上下文设计](docs/learning-context-design.md) | 学习状态、摘要与记忆的整体设计 |
 | [学习主题与记忆](docs/learning-memory.md) | 主题接续、记忆范围与遗忘 |
-| [长课程导入与后台任务](docs/long-course-design.md) | 分块上传、回放、ASR 与恢复 |
+| [长课程导入与验收](docs/long-course-acceptance.md) | 分块上传、回放、ASR 中断恢复的实测范围 |
 | [长课程检索](docs/course-retrieval.md) | 分段、BM25/向量融合与验收结果 |
 | [检索对照实验](docs/retrieval.md) | BM25 vs 单语小模型 vs 多语言模型，逐题排名与取舍 |
 | [多模态评测](docs/multimodal-eval.md) | 分模态指标、两个被 any() 掩盖的标注缺陷、覆盖边界 |

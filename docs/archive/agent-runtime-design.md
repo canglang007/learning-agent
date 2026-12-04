@@ -1,6 +1,9 @@
 # 可恢复、可交互的问答执行模块设计
 
-状态：RT1/RT2/RT3已实现并验收。更新于：2026-10-20 12:15（Asia/Shanghai，UTC+08:00）。设计审查基线：`0ef29ac`；下文保留原始设计问题与目标方案，当前实际能力、网关范围和结果见[实现说明](agent-runtime.md)。
+> **归档（2026-12-05）**：本文是2026-10-20 的设计快照，已被[问答执行与恢复说明](../agent-runtime.md) 取代。
+> 仅用于回看当时的设计与取舍；文中的现状描述、数字和待办均已过期，不要当当前事实引用。
+
+状态：RT1/RT2/RT3已实现并验收。更新于：2026-10-20 12:15（Asia/Shanghai，UTC+08:00）。设计审查基线：`0ef29ac`；下文保留原始设计问题与目标方案，当前实际能力、网关范围和结果见[实现说明](../agent-runtime.md)。
 
 ## 1. 目标与设计时的代码缺口
 
@@ -254,4 +257,4 @@ RT1已新增`runtime.py`、`run_store.py`和`static/runtime.js`，事件接口�
 
 记录提交响应耗时、首个真实进度耗时、完整回答耗时、断线恢复情况、已完成操作复用情况、重复终态/消息数、远端请求与usage（未知单列）、取消后额外安排调用数。进度与恢复正确性单独评估，教学内容继续对照原页/字幕，不能用任务完成率或95项旧测试替代教学效果。
 
-已提供`examples/evaluate_runtime.py`、`evaluate_recovery.py`和`evaluate_streaming.py`；离线工程验证运行pytest，真实脚本需显式`--real`并使用新输出目录，报告/DB/图片保存在data/evaluations。实验过程和复盘记录留在忽略的notes；本模块的真实验收与边界见[实现说明](agent-runtime.md)。
+已提供`examples/evaluate_runtime.py`、`evaluate_recovery.py`和`evaluate_streaming.py`；离线工程验证运行pytest，真实脚本需显式`--real`并使用新输出目录，报告/DB/图片保存在data/evaluations。实验过程和复盘记录留在忽略的notes；本模块的真实验收与边界见[实现说明](../agent-runtime.md)。

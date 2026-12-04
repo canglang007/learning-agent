@@ -104,7 +104,7 @@ uv run python examples/evaluate_recovery.py --real \
 
 资料自行提供；测试不自动下载课程，不自动重试未知模型请求。原资料和报告在被忽略的data目录，密钥不进入报告。
 
-RT3已补齐下述流式与综合验收。当前仍是本机单用户、单API进程，无多租户授权或分布式接管；操作系统文件锁只支持已有macOS/Linux边界。完整规划见[模块设计](agent-runtime-design.md)。
+RT3已补齐下述流式与综合验收。当前仍是本机单用户、单API进程，无多租户授权或分布式接管；操作系统文件锁只支持已有macOS/Linux边界。完整设计取舍见[设计存档](archive/agent-runtime-design.md)（2026-10 快照，非当前状态）。
 
 
 ## RT3：正文草稿与网关配置

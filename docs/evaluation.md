@@ -1,6 +1,6 @@
 # 统一评测与失败分析
 
-更新于：2026-10-31 23:12:21（Asia/Shanghai，UTC+08:00）。E1/E2/E3的本地首版已实现；[设计](evaluation-analysis-design.md)保留完整方案，本文说明实际接口与验收边界。
+更新于：2026-10-31 23:12:21（Asia/Shanghai，UTC+08:00）。E1/E2/E3的本地首版已实现；[设计存档](archive/evaluation-analysis-design.md)保留完整方案，本文说明实际接口与验收边界。
 
 ## 当前可用
 
@@ -66,7 +66,7 @@ uv run python -m learning_agent.evaluation results \
 
 `evals/learning-core-v1.json`现有28组、56回合，18组dev/10组holdout，覆盖中英文解释、图表、媒体、无字幕视频、检索、反馈、状态、记忆与证据不足；**这不表示56回合已全部真实验收**。本轮真实试运行采用3组×2回合×2检索配置。其他任务已有结构与部分工程路径验证，holdout未用于本轮调优。
 
-先按[课程资料说明](learning-evaluation.md)提供已有文件。准备器只复用已有转写，生成明确标为合成的worksheet.pdf与错误笔记，不下载课程、不转写、不调用讲解模型：
+先按[课程资料说明存档](archive/learning-evaluation.md)提供已有文件。准备器只复用已有转写，生成明确标为合成的worksheet.pdf与错误笔记，不下载课程、不转写、不调用讲解模型：
 
 ```bash
 uv run python examples/prepare_course_demo.py
