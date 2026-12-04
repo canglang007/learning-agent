@@ -11,8 +11,11 @@ __pycache__/
 data/
 notes/
 experiments/
-# 面试材料与讲稿（自用，不随仓库分发）
-面试*/
+# 面试材料与讲稿（自用，不随仓库分发）：仓库是对外公开的，这类文件一律不进 Git
+面试*
+interview-*
+简历*
+*.resume.md
 dist/
 .DS_Store
 .playwright-cli/
