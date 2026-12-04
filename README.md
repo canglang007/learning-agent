@@ -295,10 +295,8 @@ notes/              自用设计与复盘笔记（不提交）
 | --- | --- |
 | [问答执行与恢复](docs/agent-runtime.md) | 提交、进度、取消、检查点与恢复 |
 | [上下文管理](docs/context-management.md) | 每步预算、协议归档与图片淘汰 |
-| [学习状态与上下文设计](docs/learning-context-design.md) | 学习状态、摘要与记忆的整体设计 |
-| [学习主题与记忆](docs/learning-memory.md) | 主题接续、记忆范围与遗忘 |
-| [长课程导入与验收](docs/long-course-acceptance.md) | 分块上传、回放、ASR 中断恢复的实测范围 |
-| [长课程检索](docs/course-retrieval.md) | 分段、BM25/向量融合与验收结果 |
+| [学习状态、反馈与记忆](docs/learning-state.md) | 会话状态、历史摘要、反馈绑定、主题接续与遗忘 |
+| [长课程](docs/long-course.md) | 分块导入、ASR 中断恢复、检索与导航验收 |
 | [检索对照实验](docs/retrieval.md) | BM25 vs 单语小模型 vs 多语言模型，逐题排名与取舍 |
 | [多模态评测](docs/multimodal-eval.md) | 分模态指标、两个被 any() 掩盖的标注缺陷、覆盖边界 |
 | [统一评测](docs/evaluation.md) | Dataset、评分、基线对比与结果表 |
@@ -307,9 +305,7 @@ notes/              自用设计与复盘笔记（不提交）
 | [MCP 只读服务器](docs/mcp.md) | 向外部 MCP 客户端暴露资料工具 |
 | [公开边界](docs/public-boundary.md) | 本机单用户、分享前检查与托管限制 |
 | [自动路由](docs/routing.md) | 直答、固定检索与 Agent 的选择规则 |
-| [真实课程多模态演示](docs/demo.md) | 3–5 分钟 PDF 页面 + 视频字幕/抽样帧 |
-| [离线合成演示](docs/demo-offline.md) | 无课程素材时的文字/PDF 路径 |
-| [演示流程](docs/demo.md) | 5–8 分钟真实学习流程与证据入口 |
+| [演示](docs/demo.md) | 真实课程多模态（PDF 页 + 字幕 + 抽样帧），无素材时的离线兜底 |
 
 ## 隐私与数据
 

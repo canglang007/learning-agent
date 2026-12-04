@@ -15,8 +15,8 @@
 | 归档文档 | 日期 | 被谁取代 |
 |---|---|---|
 | [可恢复、可交互的问答执行模块设计](agent-runtime-design.md) | 2026-10-20 | [问答执行与恢复](../agent-runtime.md) |
-| [M1：上下文预算与协议管理详细设计](context-m1-design.md) | 2026-10-19 | [上下文管理](../context-management.md)、[学习状态与摘要](../learning-state-summary.md) |
-| [完整课程导入、任务恢复与首次使用设计](long-course-design.md) | 2026-10-20 | [本地持久后台任务](../background-jobs.md)、[完整课程验收](../long-course-acceptance.md) |
+| [M1：上下文预算与协议管理详细设计](context-m1-design.md) | 2026-10-19 | [上下文管理](../context-management.md)、[学习状态与摘要](../learning-state.md) |
+| [完整课程导入、任务恢复与首次使用设计](long-course-design.md) | 2026-10-20 | [本地持久后台任务](../background-jobs.md)、[完整课程验收](../long-course.md) |
 | [统一评测与失败分析模块设计](evaluation-analysis-design.md) | 2026-11-01 | [统一评测](../evaluation.md) |
 | [真实课程学习验收](learning-evaluation.md) | 2026-10-20 | [统一评测](../evaluation.md)、[评测结果](../evaluation-results.md) |
 | [模型服务适配与可靠性](model-reliability.md) | 2026-10-21 | [问答执行与恢复](../agent-runtime.md) |
