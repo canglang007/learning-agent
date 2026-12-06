@@ -75,6 +75,7 @@ class Focus(BaseModel):
 class Question(Text):
     focus: Focus | None = None
     feedback: Feedback | None = None
+    web_search: bool | None = None
 
 
 class RunQuestion(Question):
@@ -182,6 +183,7 @@ def create_app(settings=None, provider=None):
             "stream_answer": settings.stream_answer,
             "materials": ["txt", "md", "pdf", "audio", "video"],
             "vision": settings.enable_vision,
+            "web_search": settings.enable_web_search,
             "video": True,
             "asr_provider": settings.asr_provider,
             "asr_ready": (
@@ -475,6 +477,7 @@ def create_app(settings=None, provider=None):
                     "focus": focus,
                     "feedback": payload.feedback.model_dump() if payload.feedback else None,
                     "client_request_id": request_id,
+                    **({"web_search": payload.web_search} if payload.web_search is not None else {}),
                 },
             )
         except FeedbackError as error:

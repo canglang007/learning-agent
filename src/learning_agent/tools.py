@@ -11,6 +11,7 @@ from learning_agent.pdf import PdfError
 from learning_agent.retrieval import Retriever
 from learning_agent.store import Store
 from learning_agent.summaries import strict_schema
+from learning_agent.web_search import WebSearchError, search_web
 
 
 class Args(BaseModel):
@@ -69,6 +70,11 @@ class RecallArgs(Args):
     max_chars: int = Field(default=2000, ge=1, le=4000)
 
 
+class WebSearchArgs(Args):
+    query: str = Field(min_length=1, max_length=300)
+    max_results: int = Field(default=5, ge=1, le=5)
+
+
 ARGUMENTS = {
     "list_materials": ListArgs,
     "search_materials": SearchArgs,
@@ -80,6 +86,7 @@ ARGUMENTS = {
     "inspect_media": MediaArgs,
     "deliver_explanation": Explanation,
     "recall_learning_context": RecallArgs,
+    "web_search": WebSearchArgs,
 }
 DESCRIPTIONS = {
     "list_materials": "查看当前空间的资料目录，包含格式与PDF物理页数；pages_without_text为文字层为空、尚未识别的扫描页数。",
@@ -92,13 +99,16 @@ DESCRIPTIONS = {
     "inspect_media": "读取音视频指定时间段（最多120秒）。transcript读取有时间戳字幕；joint同时抽样最多3帧，受本轮共享图像预算限制。返回字幕来源、实际帧时间和回放链接。不是逐帧观看或直接听音频，缺字幕时不能编造讲话内容。",
     "deliver_explanation": "最终交付讲解与简短学习工作记录，一次完成、无需后续模型调用。answer为给用户的Markdown正文，其他字段记录主题、卡点及实际讲法，不代表掌握。必须独立于其他工具调用，先看完所需观察再交付。",
     "recall_learning_context": "读取当前会话，或本轮已召回记忆source明确链接的已完成回合的可见原话。run_id或turn_seq恰好提供一个，另一个填null；跨会话需source.run_id，不可遍历其他对话。role=user或assistant。按start_char偏移读取最多4000字符，返回节选标识。这不是资料核实或当前视觉观察。",
+    "web_search": "仅在用户开启联网搜索且本地资料未覆盖（如最新论文、框架、实时信息或资料未展开的外部概念）时调用。返回外部网页标题、链接与摘要；引用时必须用[网页标题](URL)明确标明为外部来源，绝不可与本地讲义/视频引用混淆。",
 }
 
 
-def definitions(vision=True):
+def definitions(vision=True, web_search=False):
     result = []
     for name, model in ARGUMENTS.items():
         if name == "inspect_page" and not vision:
+            continue
+        if name == "web_search" and not web_search:
             continue
         schema = strict_schema(model.model_json_schema())
         result.append(
@@ -119,16 +129,60 @@ def terms(text):
 
 
 class MaterialTools:
-    def __init__(self, store: Store, space_id: str, vision=True, retriever=None):
+    def __init__(
+        self,
+        store: Store,
+        space_id: str,
+        vision=True,
+        retriever=None,
+        *,
+        web_search_enabled=False,
+        web_searcher=None,
+    ):
         self.store, self.space_id = store, space_id
         self.vision = vision
         self.retriever = retriever or Retriever(store)
+        self.web_search_enabled = bool(web_search_enabled)
+        self.web_searcher = web_searcher
 
     def execute(self, name, arguments, image_budget=3):
         if name not in ARGUMENTS:
             return {"error": "unknown_tool", "detail": "工具不存在"}
         try:
             args = ARGUMENTS[name].model_validate(arguments)
+            if name == "web_search":
+                if not self.web_search_enabled:
+                    return {
+                        "error": "web_search_disabled",
+                        "detail": "当前会话未开启联网搜索，请基于本地资料或通用知识说明边界。",
+                    }
+                settings = self.retriever.settings
+                try:
+                    runner = self.web_searcher or (
+                        lambda q, limit: search_web(
+                            q,
+                            provider=settings.web_search_provider,
+                            api_key=settings.web_search_api_key,
+                            max_results=limit,
+                            timeout=settings.web_search_timeout_seconds,
+                        )
+                    )
+                    results = runner(args.query, args.max_results)
+                except WebSearchError as error:
+                    return {
+                        "status": "web_search_failed",
+                        "source_type": "web",
+                        "error": str(error),
+                        "results": [],
+                        "detail": "外部联网搜索失败，请如实告知无法联网核实，不要编造网页内容。",
+                    }
+                return {
+                    "status": "ok",
+                    "source_type": "web",
+                    "query": args.query,
+                    "results": results,
+                    "detail": "以上为外部网页搜索结果，与本地资料严格区分；引用时必须标注[网页标题](URL)。",
+                }
             if name in {"deliver_explanation", "recall_learning_context"}:
                 return {
                     "error": "requires_conversation",

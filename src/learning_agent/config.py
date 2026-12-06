@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     evaluation_budget_path: Path | None = None
     evaluation_root: Path | None = None
     enable_vision: bool = True
+    enable_web_search: bool = False
+    web_search_provider: Literal["duckduckgo", "tavily"] = "duckduckgo"
+    web_search_api_key: str = ""
+    web_search_timeout_seconds: float = Field(default=10.0, gt=0, le=30)
     max_images_per_turn: int = Field(default=3, ge=1, le=6)
     context_budget_tokens: int = Field(default=65536, ge=1024)
     context_output_reserve_tokens: int = Field(default=4096, ge=1)

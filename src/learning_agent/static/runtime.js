@@ -105,9 +105,9 @@ async function sendRuntimePayload(cid,payload){
 }
 async function submitRuntimeQuestion(){
   if(busy||!conversation)return;const cid=conversation;
-  const body={content:$('question').value.trim(),focus,feedback:feedbackDraft?{...feedbackDraft,focus_text:$('feedback-focus').value}:null};
+  const body={content:$('question').value.trim(),focus,feedback:feedbackDraft?{...feedbackDraft,focus_text:$('feedback-focus').value}:null,web_search:Boolean($('web-search-toggle')?.checked)};
   const old=savedSubmission(cid), identity=JSON.stringify(body);
-  const payload=old&&JSON.stringify({content:old.content,focus:old.focus,feedback:old.feedback})===identity?old:{...body,client_request_id:crypto.randomUUID()};
+  const payload=old&&JSON.stringify({content:old.content,focus:old.focus,feedback:old.feedback,web_search:Boolean(old.web_search)})===identity?old:{...body,client_request_id:crypto.randomUUID()};
   localStorage.setItem(submissionKey(cid),JSON.stringify(payload));busy=true;availability();notice('正在提交问题…');
   try{await sendRuntimePayload(cid,payload);}catch(error){if(cid!==conversation)return;notice(error.message+'；已保留问题，可重试确认上次提交。',true);await bindRuntime();}
 }

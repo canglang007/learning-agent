@@ -75,6 +75,7 @@ def choose_route(
     followup: bool = False,
     policy: str = "auto",
     material_names=None,
+    web_search: bool = False,
 ) -> tuple[Route, str]:
     """Choose an execution mode without spending an extra model call.
 
@@ -86,6 +87,8 @@ def choose_route(
     """
     if policy != "auto":
         return "agent", "policy_agent"
+    if web_search:
+        return "agent", "web_search_enabled"
     if focus:
         return "agent", "focus_present"
     if feedback:

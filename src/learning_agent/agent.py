@@ -36,7 +36,7 @@ INSTRUCTIONS = """你是帮用户学懂内容的学习 Agent，优先准确、�
 音视频用inspect_media读最多120秒片段：mode=joint联合字幕和抽样画面，transcript仅字幕。字幕解释讲话内容、画面解释板书/图表，可再读PDF或笔记核对。引用[资料名:mm:ss-mm:ss]，区分语音识别与上传字幕；字幕非逐字，抽样帧非连续；无字幕不编造口述，没有画面不声称看见，不一致时说明差异不强行合并。附加图片按其前标签对应资料和时间/页码；先讲清，再给值得回听的时间段。
 检索无结果先改关键词或看目录再读，词法未匹配≠资料不存在。资料ID只来自list_materials或检索结果，不确定先list_materials，别拿文件名或猜的ID去试。长课程先material_outline定位，命中缺前提用read_context读前后段，再决定读整页或画面；可改写查询或限定material_id核对。涉及对比或综合多份资料/多讲时，先list_materials确认目标资料，再拆成独立子查询分别限定material_id多次调用search_materials取证，不要指望单次全局检索凑齐多份证据。RRF分数不是正确概率，向量降级不是资料不存在。
 媒体引用和inspect_media参数始终用当前文件的相对时间；original_start_seconds是原视频偏移映射，不能用于当前播放器。
-资料不足就说明不足，可明确标明地补充通用解释；没有理解反馈不能断言已掌握。工具调用有预算，足够解释就交付答案；回答以讲解为主，不用链接代替。"""
+资料不足就说明不足，可明确标明地补充通用解释；若已开启联网搜索且本地资料未覆盖，可调用web_search核实外部信息，引用必须标注[网页标题](URL)并与本地资料严格区分。没有理解反馈不能断言已掌握。工具调用有预算，足够解释就交付答案；回答以讲解为主，不用链接代替。"""
 
 
 async def run_turn(
@@ -51,6 +51,7 @@ async def run_turn(
     *,
     run_id=None,
     control=None,
+    web_search=None,
 ):
     conversation = store.get_conversation(conversation_id)
     feedback = Feedback.model_validate(feedback).model_dump() if feedback else None
@@ -101,11 +102,15 @@ async def run_turn(
         conversation_id, base_state["context_epoch"], manager.profile, ready=True
     )
     summary_attempted = False
+    web_search_enabled = (
+        getattr(settings, "enable_web_search", False) if web_search is None else bool(web_search)
+    )
     tools = MaterialTools(
         store,
         conversation["space_id"],
         settings.enable_vision,
         retriever or Retriever(store, settings),
+        web_search_enabled=web_search_enabled,
     )
     events, seen, calls_used, images_used = [], set(), 0, 0
     observation_cache = {}
@@ -152,6 +157,7 @@ async def run_turn(
         followup=bool(prior_turns),
         policy=getattr(settings, "route_policy", "agent"),
         material_names=[item["name"] for item in store.materials(conversation["space_id"])],
+        web_search=web_search_enabled,
     )
     if saved and saved.get("route"):
         route = saved["route"]
@@ -269,7 +275,9 @@ async def run_turn(
                                 )
                             )
                             if allow:
-                                tool_definitions = definitions(settings.enable_vision)
+                                tool_definitions = definitions(
+                                    settings.enable_vision, web_search=web_search_enabled
+                                )
                             else:
                                 # 最后一步不提供工具：评测实测（v2 全量）显示仅靠提示语，
                                 # 模型在最后一步仍会继续调工具导致整体耗尽；而运行时对

@@ -110,6 +110,8 @@ class RunStore:
         conv = self.get_conversation(conversation_id)
         request_id = payload["client_request_id"]
         identity = {k: payload.get(k) for k in ("content", "focus", "feedback")}
+        if payload.get("web_search") is not None:
+            identity["web_search"] = bool(payload["web_search"])
         prior = self.existing_submission(conversation_id, request_id, identity)
         if prior:
             return prior

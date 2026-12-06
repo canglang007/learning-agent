@@ -565,6 +565,7 @@ class RuntimeService:
                     args.get("feedback"),
                     run_id=run_id,
                     control=control,
+                    web_search=args.get("web_search"),
                 )
             except UnknownRequest:
                 self.store.interrupt_run(run_id, owner, "remote_result_unknown")
