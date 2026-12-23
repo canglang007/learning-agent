@@ -352,3 +352,27 @@ def test_rerank_scores_stay_ordered_and_non_negative(tmp_path):
     scores = [hit["score"] for hit in hits]
     assert scores == sorted(scores, reverse=True)
     assert all(0.0 <= score <= 1.0 for score in scores)
+
+
+def test_rerank_low_confidence_flag_marks_irrelevant_hits(tmp_path):
+    """精排最高融合分低于 0.25 时打 low_confidence 标记，提醒模型资料可能未覆盖但不丢弃候选。"""
+    store = Store(tmp_path)
+    space = store.space("course")["id"]
+    store.add_material(space, "a.md", "kv cache 省的是显存带宽")
+
+    class LowScoreReranker:
+        def scores(self, query, texts):
+            return [-8.0 for _ in texts]
+
+    retriever = Retriever(
+        store, Settings(_env_file=None, embedding_provider="disabled", rerank_model="fake")
+    )
+    retriever.reranker = LowScoreReranker()
+    result = retriever.search(space, "kv cache")
+    assert result["hits"]
+    assert result["low_confidence"] is True
+    assert "low_confidence=true" in result["detail"]
+
+    retriever.reranker = FakeReranker("kv cache")
+    high = retriever.search(space, "kv cache")
+    assert high["low_confidence"] is False

@@ -838,15 +838,22 @@ class Retriever:
             )
             if len(hits) == depth:
                 break
+        low_confidence = bool(ce_scores and (not hits or hits[0]["score"] < 0.25))
+        detail = (
+            "最高精排相关性偏低（low_confidence=true），当前资料可能未覆盖该问题；请核对原文，确认未覆盖时如实说明资料不足。"
+            if low_confidence
+            else "排名是候选线索，不是正确性置信度。可改写查询、限定资料、读取相邻段落或查看目录。"
+        )
         return {
             "hits": hits,
             "retrieval": mode,
             "dense_status": dense_status,
             "rerank_status": rerank_status,
+            "low_confidence": low_confidence,
             "scope": {
                 "material_ids": scoped_ids,
                 "query": search_query,
                 "reason": "explicit_course_identifier" if scoped_ids else "caller_or_space",
             },
-            "detail": "排名是候选线索，不是正确性置信度。可改写查询、限定资料、读取相邻段落或查看目录。",
+            "detail": detail,
         }
