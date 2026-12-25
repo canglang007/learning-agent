@@ -65,6 +65,10 @@ def mentions_course_code(text: str, codes) -> bool:
 _CROSS_MATERIAL = re.compile(
     r"(对比|比较|异同|分别|各自|结合两|两讲|多讲|跨讲|两份|多份|不同讲|综合.*资料|综合.*讲)"
 )
+_LECTURE_REF = re.compile(
+    r"(?:第\s*(?:[0-9]+|[一二三四五六七八九十]+)\s*[讲课]|(?:lecture|lec)\s*#?\s*\d+)",
+    re.IGNORECASE,
+)
 
 
 def choose_route(
@@ -100,10 +104,15 @@ def choose_route(
         return "agent", "explicit_visual_or_time"
     has_course_code = bool(material_names and mentions_course_code(text, course_codes(material_names)))
     has_material_term = any(term in text for term in _MATERIAL_TERMS)
-    if (has_course_code or has_material_term) and _CROSS_MATERIAL.search(text):
+    lecture_refs = _LECTURE_REF.findall(text)
+    if len(set(lecture_refs)) >= 2:
+        return "agent", "cross_material_comparison"
+    if (has_course_code or has_material_term or lecture_refs) and _CROSS_MATERIAL.search(text):
         return "agent", "cross_material_comparison"
     if has_course_code:
         return "fixed_rag", "course_code_reference"
+    if lecture_refs:
+        return "fixed_rag", "lecture_reference"
     if has_material_term:
         return "fixed_rag", "material_reference"
     return "direct", "general_question"

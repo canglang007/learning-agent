@@ -106,6 +106,19 @@ def test_course_codes_come_from_material_names():
     assert choose_route(
         "这两份资料里分别怎么减少 KV cache 开销？", material_names=names
     ) == ("agent", "cross_material_comparison")
+    # 提到多个讲次或“讲次 + 对比/各自”时，即使没写课程代码也必须拦截至完整 Agent。
+    assert choose_route("第九讲说生产模型要训更久，第十讲说服务瓶颈在哪？") == (
+        "agent",
+        "cross_material_comparison",
+    )
+    assert choose_route("KV cache 剪枝和第十讲的做法各自前提是什么？") == (
+        "agent",
+        "cross_material_comparison",
+    )
+    assert choose_route("第十讲列了哪几类把 KV cache 变小的办法？") == (
+        "fixed_rag",
+        "lecture_reference",
+    )
     # 不涉及资料/课程的纯通用对比问题仍走 direct。
     assert choose_route("用简短例子对比近似和严格相等。") == ("direct", "general_question")
 
