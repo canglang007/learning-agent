@@ -1,12 +1,408 @@
-<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Learning Agent · 评测审查</title><link rel="icon" href="data:,">
-<style>body{font:15px/1.65 system-ui;background:#f4f6f3;color:#24362f;margin:auto;max-width:1200px;padding:24px}h1{font-size:24px}a{color:#255e43}select,button{font:inherit;padding:8px;margin:4px}article,section{background:white;border:1px solid #d7e1d9;border-radius:10px;padding:18px;margin:14px 0}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #ddd;padding:8px;text-align:left}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f5f6f2;padding:12px;max-height:380px;overflow:auto}img{max-width:100%;max-height:450px;object-fit:contain}small{color:#53665b}.split{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:760px){.split{grid-template-columns:1fr}table{font-size:12px}}</style>
-<h1>评测与失败分析</h1><p><a href="/">返回学习</a> · 本地只读开发视图；执行状态、内容复核、真实学习收益分别判断。</p><label>实验 <select id="experiments"></select></label><button id="refresh">刷新</button><p id="notice" role="status"></p><section id="summary"></section><div id="pairs"></div><div id="details"></div>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Learning Agent · 离线评测报告</title>
+<link rel="icon" href="data:,">
+<style>
+[hidden]{display:none!important}
+:root{
+  --bg:#f4f6f4;
+  --surface:#ffffff;
+  --subtle:#f7f9f7;
+  --border:#dde4de;
+  --border-strong:#c4d0c6;
+  --text:#1d2e28;
+  --muted:#5a6e64;
+  --accent:#266047;
+  --accent-bg:#e8f2ec;
+  --ok:#1f6f4a;
+  --ok-bg:#e6f4ec;
+  --warn:#9a6700;
+  --warn-bg:#fff8dc;
+  --bad:#a13322;
+  --bad-bg:#fdeceb;
+  font:14px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--text);
+  background:var(--bg);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{display:flex;flex-direction:column}
+
+/* 顶栏 */
+header{
+  flex-shrink:0;background:var(--surface);border-bottom:1px solid var(--border);
+  padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;
+}
+.head-left{display:flex;align-items:center;gap:12px;min-width:0}
+.back-btn{
+  text-decoration:none;color:var(--accent);background:var(--accent-bg);
+  border:1px solid #c3dacb;border-radius:6px;padding:4px 10px;font-size:13px;font-weight:500;white-space:nowrap;
+}
+.back-btn:hover{background:#d8eadf}
+header h1{font-size:16px;margin:0;white-space:nowrap}
+.head-note{font-size:12px;color:var(--muted)}
+.head-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+select,button{
+  font:inherit;font-size:13px;border:1px solid var(--border-strong);border-radius:6px;
+  padding:5px 10px;background:var(--surface);color:var(--text);
+}
+select{max-width:440px}
+button{cursor:pointer;background:var(--subtle)}
+button:hover{background:var(--accent-bg);border-color:#a9c2b3}
+
+/* 汇总 KPI 栏 */
+.kpi-bar{
+  flex-shrink:0;padding:12px 20px 8px;display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;
+}
+.kpi{
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:10px 14px;display:flex;flex-direction:column;gap:2px;
+}
+.kpi-label{font-size:12px;color:var(--muted)}
+.kpi-value{font-size:20px;font-weight:700;color:var(--text);line-height:1.3}
+.kpi-sub{font-size:12px;color:var(--muted)}
+
+/* 主体左右分栏：左侧用例列表，右侧详情阅读区 */
+main{
+  flex:1;min-height:0;padding:4px 20px 16px;
+  display:grid;grid-template-columns:360px 1fr;gap:16px;overflow:hidden;
+}
+.panel{
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  display:flex;flex-direction:column;min-height:0;overflow:hidden;
+}
+.panel-head{
+  flex-shrink:0;padding:10px 14px;border-bottom:1px solid var(--border);
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  background:var(--subtle);
+}
+.panel-head h2{font-size:14px;margin:0}
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.chip{
+  font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);
+  background:var(--surface);color:var(--muted);cursor:pointer;
+}
+.chip.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.list-scroll,.detail-scroll{flex:1;min-height:0;overflow-y:auto;padding:10px 12px}
+
+/* 用例卡片 */
+.case-item{
+  border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:8px;
+  cursor:pointer;transition:border-color .15s,background .15s;
+}
+.case-item:hover{background:var(--subtle);border-color:var(--border-strong)}
+.case-item.selected{background:var(--accent-bg);border-color:var(--accent)}
+.case-title{font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:6px}
+.case-meta{font-size:12px;color:var(--muted);margin-top:4px;display:flex;gap:8px;flex-wrap:wrap}
+
+/* 状态徽标 */
+.badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:999px;font-weight:600;white-space:nowrap}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}
+.badge.bad{background:var(--bad-bg);color:var(--bad)}
+.badge.neutral{background:#edf1ee;color:var(--muted)}
+
+/* 详情区 */
+.detail-section{margin-bottom:16px;padding-bottom:14px;border-bottom:1px solid #edf1ee}
+.detail-section:last-child{border-bottom:none}
+.detail-section h3{font-size:14px;margin:0 0 8px;color:var(--text)}
+.answer-box{
+  background:var(--subtle);border:1px solid var(--border);border-radius:8px;
+  padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;
+}
+.source-links{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.source-links a{
+  font-size:12px;color:var(--accent);background:var(--accent-bg);border:1px solid #c3dacb;
+  border-radius:6px;padding:4px 10px;text-decoration:none;
+}
+.source-links a:hover{background:#d7eadf}
+details{margin-top:8px;border:1px solid var(--border);border-radius:8px;padding:8px 12px;background:var(--subtle)}
+details summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--text)}
+pre{
+  white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface);
+  border:1px solid var(--border);border-radius:6px;padding:10px;margin:8px 0 0;
+  font:12px/1.55 ui-monospace,monospace;max-height:300px;overflow:auto;
+}
+img{max-width:100%;max-height:360px;object-fit:contain;border:1px solid var(--border);border-radius:6px;margin-top:8px;background:#fafafa}
+.empty-state{color:var(--muted);text-align:center;padding:48px 20px;font-size:13px}
+#notice{font-size:12px;color:var(--muted);padding:0 20px}
+
+@media(max-width:900px){
+  html,body{overflow:auto;height:auto}
+  .kpi-bar{grid-template-columns:repeat(2,minmax(0,1fr))}
+  main{grid-template-columns:1fr;overflow:visible}
+  .panel{max-height:560px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="head-left">
+    <a class="back-btn" href="/">← 返回学习工作区</a>
+    <div>
+      <h1>离线评测报告</h1>
+      <div class="head-note">这里展示离线批量评测的历史实验（与学习工作区的实时对话相互独立），用于版本对比与回答核查</div>
+    </div>
+  </div>
+  <div class="head-controls">
+    <select id="experiments" aria-label="选择离线评测实验"></select>
+    <button id="refresh" type="button">刷新列表</button>
+  </div>
+</header>
+
+<div id="notice" role="status"></div>
+<section id="kpi-bar" class="kpi-bar"></section>
+
+<main>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>评测用例列表</h2>
+      <div id="filters" class="filters">
+        <button type="button" class="chip active" data-filter="all">全部</button>
+        <button type="button" class="chip" data-filter="ok">已完成</button>
+        <button type="button" class="chip" data-filter="issue">异常/待核查</button>
+      </div>
+    </div>
+    <div id="case-list" class="list-scroll"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2 id="detail-title">单条评测详情</h2>
+      <span id="detail-badge"></span>
+    </div>
+    <div id="details" class="detail-scroll">
+      <div class="empty-state">点击左侧任意一条评测用例，在这里查看原始问题、模型回答、评审复核结论及引用的 PDF/视频来源。</div>
+    </div>
+  </section>
+</main>
+
 <script>
-const $=id=>document.getElementById(id);let eid='',rows=[],version=0;
-function el(tag,text,parent){const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.append(n);return n;}
-async function api(url){const r=await fetch(url);if(!r.ok)throw Error('读取失败 '+r.status);return r.json();}
-async function load(){const binding=++version;eid=$('experiments').value;if(!eid)return;const data=await api('/api/evaluations/'+encodeURIComponent(eid));if(binding!==version)return;rows=data.rows;const summary=$('summary');summary.replaceChildren();const names={completed:'完成',budget_exhausted:'预算内交付',failed:'失败',interrupted:'中断',cancelled:'取消',stopped_budget:'预算停止',blocked:'受阻',preparation_failed:'准备失败',not_started:'未开始'};const counts=Object.entries(data.counts||{}).map(([k,v])=>`${names[k]||k} ${v}`).join(' · ')||'无记录';const usage=data.usage?.main_model||{};const tokens=usage.tokens||{};el('p',`${data.manifest?.kind==='authored_judge_calibration'?'手写裁判校准（未运行Agent） · ':''}计划 ${data.planned} 回合 · 内容复核 ${data.reviewed}/${data.planned} · 中位墙钟 ${data.median_wall_s??'未知'} 秒`,summary);el('p','状态：'+counts,summary);el('p',`主模型：${usage.attempts??0} 次调用 · Token ${tokens.total_tokens??0} · 未知 ${usage.unknown??0}`,summary);const dev=el('details',undefined,summary);el('summary','开发者详情（原始统计）',dev);el('pre',JSON.stringify({状态:data.counts,操作用量:data.usage,已预留:data.reservations},null,2),dev);$('pairs').replaceChildren();$('details').replaceChildren();const groups=new Map();for(const r of rows){const key=r.case_id+'/'+r.turn_id+'/'+r.repeat;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}for(const [key,items] of groups){const card=el('section',undefined,$('pairs'));el('h2',key,card);const grid=el('div',undefined,card);grid.className='split';for(const row of items){const panel=el('article',undefined,grid);el('h3',row.variant,panel);el('p',`${row.status} · 运行状态 ${row.runtime_state??'未运行'} · 内容复核 ${row.review?.status??'待复核'}`,panel);el('p',`墙钟 ${row.latency.wall_s?.toFixed(2)??'未知'} 秒 · 首草稿 ${row.latency.first_draft_s?.toFixed(2)??'无'} 秒`,panel);if(!row.timing_comparable)el('p','含中断/等待，墙钟不用于速度优劣比较',panel);const button=el('button','查看答案、证据与执行轨迹',panel);button.onclick=()=>detail(row);}}}
-async function detail(row){const selected=eid,binding=version;const result=await api(`/api/evaluations/${encodeURIComponent(eid)}/trials/${encodeURIComponent(row.trial_id)}`);if(binding!==version||selected!==eid)return;const item=result.rows.find(r=>r.turn_id===row.turn_id);$('details').replaceChildren();el('h2',row.variant+' · '+row.case_id+' / '+row.turn_id,$('details'));el('h3','问题与正式答案',$('details'));el('p',item.question,$('details'));el('pre',item.answer||'无正式答案；草稿不作为评分答案',$('details'));el('h3','复核与失败依据',$('details'));el('pre',JSON.stringify({复核:item.review,规则:item.checks,候选问题:item.findings},null,2),$('details'));el('h3','操作与实际输入',$('details'));for(const op of item.trace?.operations||[]){const card=el('article',undefined,$('details'));el('h4',`${op.purpose} · ${op.logical_key} · attempt ${op.attempt} · ${op.state}`,card);el('pre',JSON.stringify({id:op.id,usage:op.usage,input:op.input_ref},null,2),card);for(const e of op.input_ref?.evidence||[]){for(const loc of [e,...(e.hits||[])]){const asset=Object.entries(item.assets||{}).find(([alias,a])=>a.id===(loc.material_id||loc.id));if(asset&&(loc.page||loc.start_seconds!==undefined)){const a=el('a',loc.page?'查看原始PDF第'+loc.page+'页':'回听片段 '+loc.start_seconds+'–'+loc.end_seconds+'秒',card);a.href=`/api/evaluations/${eid}/sources/${row.trial_id}/${asset[0]}`+(loc.page?'#page='+loc.page:'#t='+loc.start_seconds+','+loc.end_seconds);a.target='_blank';a.rel='noopener';el('br',undefined,card);}}}for(let i=0;i<(op.input_ref?.images||[]).length;i++){const img=el('img',undefined,card);img.alt='该次模型请求实际附加的图片';img.src=`/api/evaluations/${eid}/images/${row.trial_id}/${op.id}/${i}`;}}el('h3','回看原资料',$('details'));for(const [alias,asset] of Object.entries(item.assets||{})){const a=el('a',asset.name,$('details'));a.href=`/api/evaluations/${eid}/sources/${row.trial_id}/${alias}`;a.target='_blank';a.rel='noopener';el('br',undefined,$('details'));}el('details',undefined,$('details'));const events=$('details').lastChild;el('summary','持久事件时间线',events);el('pre',JSON.stringify(item.trace?.events||[],null,2),events);$('details').scrollIntoView({behavior:'smooth'});}
-async function init(){try{const old=$('experiments').value;const experiments=await api('/api/evaluations');$('experiments').replaceChildren();for(const e of experiments){const option=el('option',e.id,$('experiments'));option.value=e.id;}if(experiments.some(e=>e.id===old))$('experiments').value=old;if(!experiments.length)$('notice').textContent='尚无统一评测结果。请先按文档运行评测CLI。';else{$('notice').textContent='生成中的实验可刷新；待复核不会显示为教学通过。';await load();}}catch(error){$('notice').textContent=error.message;}}
-$('experiments').onchange=()=>load().catch(e=>$('notice').textContent=e.message);$('refresh').onclick=init;init();
-</script></html>
+const $=id=>document.getElementById(id);
+let eid='', rows=[], currentFilter='all', selectedKey='', version=0;
+
+const EXP_LABELS={
+  'multimodal-agent-v4-full':'【最新全量基线】多模态 Agent 56 轮评测',
+  'multimodal-agent-v3-full':'【历史全量】多模态 Agent v3',
+  'multimodal-agent-v2-full':'【历史全量】多模态 Agent v2',
+  'judge-calibration-v1':'【裁判校准】人工构造样本校准评审模型',
+  'evaluation-pair-v1':'【对照实验】双方案配对评测',
+  'multimodal-v1':'【检索基线】多模态检索早期实验',
+};
+const STATE_TEXT={
+  completed:'正常完成',
+  budget_exhausted:'步数上限内交付',
+  failed:'执行失败',
+  interrupted:'中途中断',
+  cancelled:'已取消',
+  stopped_budget:'超出预算停止',
+  blocked:'受阻',
+  preparation_failed:'环境准备失败',
+  not_started:'未开始',
+};
+const REVIEW_TEXT={pass:'复核通过',fail:'复核未通过',pending:'待复核'};
+
+function el(tag,text,parent,cls){
+  const n=document.createElement(tag);
+  if(text!==undefined)n.textContent=text;
+  if(cls)n.className=cls;
+  if(parent)parent.append(n);
+  return n;
+}
+function badgeClass(status){
+  if(status==='completed'||status==='pass')return 'ok';
+  if(status==='budget_exhausted'||status==='pending')return 'warn';
+  if(status==='failed'||status==='interrupted'||status==='blocked'||status==='fail')return 'bad';
+  return 'neutral';
+}
+function formatExpName(id){
+  return EXP_LABELS[id]?`${EXP_LABELS[id]} (${id})`:id;
+}
+async function api(url){
+  const r=await fetch(url);
+  if(!r.ok)throw Error('读取失败 '+r.status);
+  return r.json();
+}
+
+function renderKpis(data){
+  const bar=$('kpi-bar');bar.replaceChildren();
+  const counts=data.counts||{};
+  const okCount=(counts.completed||0)+(counts.budget_exhausted||0);
+  const usage=data.usage?.main_model||{};
+  const tokens=usage.tokens?.total_tokens||0;
+  const medianS=typeof data.median_wall_s==='number'?data.median_wall_s.toFixed(1)+' 秒':'暂无';
+  const cards=[
+    ['计划评测回合',`${data.planned??0} 轮`,data.manifest?.kind==='authored_judge_calibration'?'人工样本裁判校准（未运行 Agent）':`已记录 ${data.recorded??0} 轮`],
+    ['成功交付',`${okCount} / ${data.planned??0}`,Object.entries(counts).map(([k,v])=>`${STATE_TEXT[k]||k} ${v}`).join(' · ')||'无记录'],
+    ['独立评审复核',`${data.reviewed??0} / ${data.planned??0}`,'按准确性、针对性、清晰度、反馈适配复核'],
+    ['中位耗时 / 总 Token',medianS,`主模型调用 ${usage.attempts??0} 次 · 共 ${tokens.toLocaleString()} Token`],
+  ];
+  for(const [label,val,sub] of cards){
+    const card=el('div',undefined,bar,'kpi');
+    el('div',label,card,'kpi-label');
+    el('div',val,card,'kpi-value');
+    el('div',sub,card,'kpi-sub');
+  }
+}
+
+function renderList(){
+  const list=$('case-list');list.replaceChildren();
+  const filtered=rows.filter(r=>{
+    const isOk=r.status==='completed'||r.status==='budget_exhausted';
+    if(currentFilter==='ok')return isOk;
+    if(currentFilter==='issue')return !isOk||r.review?.status==='fail';
+    return true;
+  });
+  if(!filtered.length){
+    el('div','当前筛选条件下没有评测用例。',list,'empty-state');
+    return;
+  }
+  for(const row of filtered){
+    const key=`${row.trial_id}:${row.turn_id}`;
+    const item=el('div',undefined,list,'case-item'+(key===selectedKey?' selected':''));
+    const head=el('div',undefined,item,'case-title');
+    el('span',`${row.case_id} · ${row.turn_id}`,head);
+    el('span',STATE_TEXT[row.status]||row.status,head,'badge '+badgeClass(row.status));
+    const meta=el('div',undefined,item,'case-meta');
+    const rev=row.review?.status||'pending';
+    el('span',`复核：${REVIEW_TEXT[rev]||rev}`,meta);
+    el('span',`耗时：${row.latency?.wall_s!=null?row.latency.wall_s.toFixed(1)+'s':'—'}`,meta);
+    if(row.latency?.first_draft_s!=null)el('span',`首字：${row.latency.first_draft_s.toFixed(1)}s`,meta);
+    if(row.variant&&row.variant!=='default'&&row.variant!=='agent')el('span',`方案：${row.variant}`,meta);
+    item.onclick=()=>{selectedKey=key;renderList();detail(row).catch(e=>$('notice').textContent=e.message);};
+  }
+}
+
+async function detail(row){
+  const selected=eid, binding=version;
+  $('detail-title').textContent=`${row.case_id} / ${row.turn_id}`;
+  $('detail-badge').className='badge '+badgeClass(row.status);
+  $('detail-badge').textContent=STATE_TEXT[row.status]||row.status;
+  $('details').innerHTML='<div class="empty-state">正在加载该回合的回答与来源证据…</div>';
+  const result=await api(`/api/evaluations/${encodeURIComponent(eid)}/trials/${encodeURIComponent(row.trial_id)}`);
+  if(binding!==version||selected!==eid)return;
+  const item=result.rows.find(r=>r.turn_id===row.turn_id);
+  const box=$('details');box.replaceChildren();
+  if(!item){el('div','未找到该回合记录。',box,'empty-state');return;}
+
+  // 1. 问题与正式回答
+  const s1=el('div',undefined,box,'detail-section');
+  el('h3','用户提问',s1);
+  el('div',item.question||'（无提问文本）',s1,'answer-box');
+  el('h3','Agent 正式回答',s1).style.marginTop='12px';
+  el('div',item.answer||'（无正式答案；未提交草稿不计入正式回答）',s1,'answer-box');
+
+  // 2. 评审复核结论
+  const s2=el('div',undefined,box,'detail-section');
+  el('h3','独立评审复核与规则检查',s2);
+  const revStatus=item.review?.status||'pending';
+  el('span',`复核结果：${REVIEW_TEXT[revStatus]||revStatus}`,s2,'badge '+badgeClass(revStatus));
+  const timingNote=`总耗时：${row.latency?.wall_s!=null?row.latency.wall_s.toFixed(2)+' 秒':'未知'}`+(row.latency?.first_draft_s!=null?` · 首字响应：${row.latency.first_draft_s.toFixed(2)} 秒`:'');
+  el('p',timingNote,s2).style.fontSize='12px';
+  const revDet=el('details',undefined,s2);
+  el('summary','查看完整评审打分与规则检查详情',revDet);
+  el('pre',JSON.stringify({评审结论:item.review,规则校验:item.checks,发现问题:item.findings},null,2),revDet);
+
+  // 3. 回看原始资料链接
+  const assets=Object.entries(item.assets||{});
+  if(assets.length){
+    const s3=el('div',undefined,box,'detail-section');
+    el('h3','本回合涉及的原始资料',s3);
+    const links=el('div',undefined,s3,'source-links');
+    for(const [alias,asset] of assets){
+      const a=el('a',asset.name,links);
+      a.href=`/api/evaluations/${encodeURIComponent(eid)}/sources/${encodeURIComponent(row.trial_id)}/${encodeURIComponent(alias)}`;
+      a.target='_blank';a.rel='noopener';
+    }
+  }
+
+  // 4. 开发者明细（默认折叠，避免刷屏）
+  const ops=item.trace?.operations||[];
+  const s4=el('div',undefined,box,'detail-section');
+  const opDet=el('details',undefined,s4);
+  el('summary',`模型与工具调用明细（共 ${ops.length} 次操作）`,opDet);
+  for(const op of ops){
+    const card=el('div',undefined,opDet);
+    card.style.marginTop='10px';card.style.paddingTop='10px';card.style.borderTop='1px solid var(--border)';
+    el('div',`${op.purpose} · ${op.logical_key} · 第 ${op.attempt} 次尝试 · ${op.state}`,card).style.fontWeight='600';
+    for(const e of op.input_ref?.evidence||[]){
+      for(const loc of [e,...(e.hits||[])]){
+        const asset=assets.find(([,a])=>a.id===(loc.material_id||loc.id));
+        if(asset&&(loc.page||loc.start_seconds!==undefined)){
+          const a=el('a',loc.page?`查看 PDF 第 ${loc.page} 页`:`回听片段 ${loc.start_seconds}–${loc.end_seconds} 秒`,card);
+          a.href=`/api/evaluations/${encodeURIComponent(eid)}/sources/${encodeURIComponent(row.trial_id)}/${encodeURIComponent(asset[0])}`+(loc.page?'#page='+loc.page:'#t='+loc.start_seconds+','+loc.end_seconds);
+          a.target='_blank';a.rel='noopener';a.style.display='inline-block';a.style.marginRight='10px';a.style.fontSize='12px';
+        }
+      }
+    }
+    for(let i=0;i<(op.input_ref?.images||[]).length;i++){
+      const img=el('img',undefined,card);
+      img.alt='模型实际看到的页面或视频帧图像';
+      img.src=`/api/evaluations/${encodeURIComponent(eid)}/images/${encodeURIComponent(row.trial_id)}/${encodeURIComponent(op.id)}/${i}`;
+    }
+    el('pre',JSON.stringify({usage:op.usage,input:op.input_ref},null,2),card);
+  }
+  const evDet=el('details',undefined,s4);
+  el('summary','完整执行日志（开发者）',evDet);
+  el('pre',JSON.stringify(item.trace?.events||[],null,2),evDet);
+}
+
+async function load(){
+  const binding=++version;
+  eid=$('experiments').value;
+  if(!eid)return;
+  $('notice').textContent='正在加载实验报告…';
+  const data=await api('/api/evaluations/'+encodeURIComponent(eid));
+  if(binding!==version)return;
+  $('notice').textContent='';
+  rows=data.rows||[];
+  selectedKey='';
+  renderKpis(data);
+  renderList();
+  $('detail-title').textContent='单条评测详情';
+  $('detail-badge').textContent='';
+  $('details').innerHTML='<div class="empty-state">点击左侧任意一条评测用例，查看完整问答与来源证据。</div>';
+  if(rows.length){
+    selectedKey=`${rows[0].trial_id}:${rows[0].turn_id}`;
+    renderList();
+    await detail(rows[0]);
+  }
+}
+
+async function init(){
+  try{
+    const old=$('experiments').value;
+    const experiments=await api('/api/evaluations');
+    $('experiments').replaceChildren();
+    for(const e of experiments){
+      const opt=el('option',formatExpName(e.id),$('experiments'));
+      opt.value=e.id;
+    }
+    if(experiments.some(e=>e.id===old))$('experiments').value=old;
+    else if(experiments.some(e=>e.id==='multimodal-agent-v4-full'))$('experiments').value='multimodal-agent-v4-full';
+    if(!experiments.length){
+      $('notice').textContent='暂无离线评测记录。请先运行评测命令生成报告。';
+    }else{
+      await load();
+    }
+  }catch(error){
+    $('notice').textContent=error.message;
+  }
+}
+
+$('filters').onclick=e=>{
+  const f=e.target?.dataset?.filter;if(!f)return;
+  currentFilter=f;
+  for(const c of $('filters').children)c.classList.toggle('active',c.dataset.filter===f);
+  renderList();
+};
+$('experiments').onchange=()=>load().catch(e=>$('notice').textContent=e.message);
+$('refresh').onclick=init;
+init();
+</script>
+</body>
+</html>

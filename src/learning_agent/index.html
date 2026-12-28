@@ -122,15 +122,18 @@ section.workspace{
 }
 .chat-inner{max-width:860px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px}
 
-/* 阅读器卡片 */
-.reader-card{
-  background:var(--surface);border:1px solid var(--border);border-radius:10px;
-  padding:14px 16px;
+/* 阅读器右侧独立分栏（打开 PDF 或视频时并排展示，不再挤飞聊天记录） */
+#viewer-pane{
+  width:44%;max-width:560px;min-width:340px;flex-shrink:0;
+  background:var(--surface);border-left:1px solid var(--border);
+  overflow-y:auto;padding:14px 16px;
 }
+#viewer-pane:not(:has(> :not([hidden]))){display:none}
+.reader-card{padding:0;border:none;background:transparent}
 .reader-card h3{margin:0 0 8px;font-size:15px}
 .range{display:flex;gap:10px}
 .range label{flex:1}
-video,audio{width:100%;max-height:420px;border-radius:6px;margin-top:8px}
+video,audio{width:100%;max-height:360px;border-radius:6px;margin-top:8px}
 .segments{display:flex;flex-direction:column;gap:4px}
 .segments button{width:100%;text-align:left;font-size:12px;background:var(--surface-subtle);padding:5px 8px}
 
@@ -295,60 +298,6 @@ article .body.user{white-space:pre-wrap}
     <!-- 中间独立滚动区域 -->
     <div id="chat-scroll" class="chat-scroll">
       <div class="chat-inner">
-        <!-- PDF 阅读器（点击资料/来源时显示） -->
-        <div id="reader" class="reader-card" hidden>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            <h3 id="reader-title" style="margin:0"></h3>
-            <div style="display:flex;gap:8px;align-items:center">
-              <form id="page-form" style="display:flex;gap:6px;align-items:center;margin:0">
-                <input id="page-number" type="number" min="1" value="1" required style="width:76px">
-                <button class="btn-sm">跳转页</button>
-              </form>
-              <a id="open-page" target="_blank" rel="noopener" class="nav-link">新标签看大图</a>
-              <button id="close-reader" type="button" class="btn-sm">关闭</button>
-            </div>
-          </div>
-          <img id="page-image" alt="PDF 页面预览" style="width:100%;max-height:520px;object-fit:contain;background:#fafafa;margin-top:10px;border-radius:6px">
-          <details style="margin-top:8px"><summary>本页提取文字（图表公式请看上方原图）</summary><pre id="page-text"></pre></details>
-        </div>
-
-        <!-- 音视频播放器（点击视频/来源时显示） -->
-        <div id="media-reader" class="reader-card" hidden>
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-            <h3 id="media-title" style="margin:0"></h3>
-            <button id="close-media" type="button" class="btn-sm">关闭</button>
-          </div>
-          <p id="media-state"></p>
-          <a id="origin-link" target="_blank" rel="noopener" hidden class="nav-link">打开原始来源</a>
-          <video id="video-player" controls preload="metadata" hidden></video>
-          <audio id="audio-player" controls preload="metadata" hidden></audio>
-          <div class="range" style="margin-top:8px">
-            <label>开始（秒）<input id="clip-start" type="number" min="0" step="0.1" value="0"></label>
-            <label>结束（秒，最多120秒）<input id="clip-end" type="number" min="0.1" step="0.1" value="30"></label>
-          </div>
-          <div class="sources">
-            <button id="play-clip" type="button">播放此段</button>
-            <button id="select-current" type="button">选中当前附近30秒</button>
-            <button id="select-clip" type="button" class="btn-primary">附在问题中</button>
-            <button id="transcribe" type="button">语音转写</button>
-            <button id="retry-media" type="button" hidden>重新准备</button>
-          </div>
-          <small id="asr-hint"></small>
-          <details style="margin-top:8px"><summary>字幕、来源映射与上传字幕</summary>
-            <p id="caption-source"></p>
-            <div id="segments" class="segments" style="max-height:200px;overflow:auto;margin-bottom:8px"></div>
-            <form id="caption-form" style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
-              <input id="caption-file" type="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.sbv,.sub,.smi" required>
-              <button class="btn-sm">上传字幕</button>
-            </form>
-            <form id="source-form" style="display:flex;gap:6px;align-items:center">
-              <input id="source-url" type="url" maxlength="2048" placeholder="原视频网址（选填）">
-              <input id="source-start" type="number" min="0" step="0.1" value="0" required style="width:90px">
-              <button class="btn-sm">保存映射</button>
-            </form>
-          </details>
-        </div>
-
         <!-- 学习记录与跨会话记忆（默认折叠，按需展开） -->
         <div style="display:flex;flex-direction:column;gap:6px">
           <details id="learning-panel" hidden>
@@ -464,6 +413,61 @@ article .body.user{white-space:pre-wrap}
       </div>
     </div>
   </section>
+
+  <!-- 右侧独立资料阅读分栏（点击资料或引用来源时自动展开，关闭后自动隐藏） -->
+  <div id="viewer-pane" aria-label="资料原文预览">
+    <div id="reader" class="reader-card" hidden>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--border)">
+        <h3 id="reader-title" style="margin:0"></h3>
+        <div style="display:flex;gap:6px;align-items:center">
+          <form id="page-form" style="display:flex;gap:4px;align-items:center;margin:0">
+            <input id="page-number" type="number" min="1" value="1" required style="width:68px">
+            <button class="btn-sm">跳转</button>
+          </form>
+          <a id="open-page" target="_blank" rel="noopener" class="nav-link" style="font-size:12px">大图</a>
+          <button id="close-reader" type="button" class="btn-sm">关闭</button>
+        </div>
+      </div>
+      <img id="page-image" alt="PDF 页面预览" style="width:100%;max-height:62vh;object-fit:contain;background:#fafafa;margin-top:10px;border-radius:6px;border:1px solid var(--border)">
+      <details style="margin-top:8px"><summary>本页提取文字（图表公式请看上方原图）</summary><pre id="page-text"></pre></details>
+    </div>
+
+    <div id="media-reader" class="reader-card" hidden>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid var(--border)">
+        <h3 id="media-title" style="margin:0"></h3>
+        <button id="close-media" type="button" class="btn-sm">关闭</button>
+      </div>
+      <p id="media-state"></p>
+      <a id="origin-link" target="_blank" rel="noopener" hidden class="nav-link">打开原始来源</a>
+      <video id="video-player" controls preload="metadata" hidden></video>
+      <audio id="audio-player" controls preload="metadata" hidden></audio>
+      <div class="range" style="margin-top:8px">
+        <label>开始（秒）<input id="clip-start" type="number" min="0" step="0.1" value="0"></label>
+        <label>结束（秒，最多120秒）<input id="clip-end" type="number" min="0.1" step="0.1" value="30"></label>
+      </div>
+      <div class="sources">
+        <button id="play-clip" type="button">播放此段</button>
+        <button id="select-current" type="button">选中当前附近30秒</button>
+        <button id="select-clip" type="button" class="btn-primary">附在问题中</button>
+        <button id="transcribe" type="button">语音转写</button>
+        <button id="retry-media" type="button" hidden>重新准备</button>
+      </div>
+      <small id="asr-hint"></small>
+      <details style="margin-top:8px"><summary>字幕、来源映射与上传字幕</summary>
+        <p id="caption-source"></p>
+        <div id="segments" class="segments" style="max-height:200px;overflow:auto;margin-bottom:8px"></div>
+        <form id="caption-form" style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+          <input id="caption-file" type="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.sbv,.sub,.smi" required>
+          <button class="btn-sm">上传字幕</button>
+        </form>
+        <form id="source-form" style="display:flex;gap:6px;align-items:center">
+          <input id="source-url" type="url" maxlength="2048" placeholder="原视频网址（选填）">
+          <input id="source-start" type="number" min="0" step="0.1" value="0" required style="width:90px">
+          <button class="btn-sm">保存映射</button>
+        </form>
+      </details>
+    </div>
+  </div>
 </main>
 
 <script src="/static/vendor/marked/marked.umd.js"></script>
