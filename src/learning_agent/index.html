@@ -1,25 +1,477 @@
 <!doctype html>
-<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Learning Agent</title><link rel="icon" href="data:,">
-<link rel="stylesheet" href="/static/vendor/katex/katex.min.css"><style>
-[hidden]{display:none!important}:root{font:15px/1.7 system-ui;color:#20312d;background:#f5f6f2}*{box-sizing:border-box}body{margin:0}header{padding:20px 28px;border-bottom:1px solid #dce3dc}h1{font-size:22px;margin:0}p{margin:8px 0;color:#53675e}main{display:grid;grid-template-columns:280px 1fr;gap:24px;max-width:1180px;margin:auto;padding:24px}aside,section{background:white;padding:20px;border:1px solid #dce3dc;border-radius:12px;min-width:0}input,select,textarea,button{font:inherit;border:1px solid #cbd5cc;border-radius:6px;padding:8px;width:100%;margin:5px 0}button{cursor:pointer;background:#e7efe7}button:disabled{opacity:.5}textarea{resize:vertical}article{padding:18px 0;border-bottom:1px solid #edf0ec}article .body{overflow-wrap:anywhere}article .body.user{white-space:pre-wrap}.katex-display{overflow-x:auto;overflow-y:hidden;padding:8px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere}video,audio{width:100%;max-height:500px}.range{display:flex;gap:12px}.range label{flex:1}.sources{display:flex;gap:8px;flex-wrap:wrap}.sources button,.feedback-actions button{width:auto;font-size:13px}.feedback-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}#learning-panel{padding:12px;background:#f5f6f2}#feedback-draft{padding:12px;border:1px solid #cbd5cc;border-radius:8px}pre{font:13px/1.6 ui-monospace,monospace;max-height:250px;overflow:auto;background:#f5f6f2;padding:12px}.error{color:#9b3d29}label{display:block;margin-top:16px}small{color:#64756b}#notice{min-height:28px}details{margin-top:10px}#chat{min-height:250px}a{color:#38634b}ul{padding-left:18px}@media(max-width:740px){main{grid-template-columns:1fr}}#starter-questions{margin:12px 0;padding:12px;background:#f5f6f2;border-radius:8px}#starter-questions .sources{margin-top:8px}#tech-status{margin:6px 0 0}
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Learning Agent</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+<style>
+[hidden]{display:none!important}
+:root{
+  --bg:#f4f6f4;
+  --surface:#ffffff;
+  --surface-subtle:#f7f9f7;
+  --border:#dde4de;
+  --border-strong:#c4d0c6;
+  --text:#1d2e28;
+  --muted:#5a6e64;
+  --accent:#266047;
+  --accent-bg:#e8f2ec;
+  --accent-hover:#d9eae0;
+  --danger:#9b3d29;
+  font:14px/1.6 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+  color:var(--text);
+  background:var(--bg);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{display:flex;flex-direction:column}
+
+/* 顶部精简导航栏 */
+header{
+  height:52px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);
+}
+.header-left,.header-right{display:flex;align-items:center;gap:10px;min-width:0}
+.icon-btn{
+  width:auto;margin:0;padding:5px 9px;border-radius:6px;
+  background:transparent;border:1px solid var(--border);color:var(--text);font-size:14px;
+}
+.icon-btn:hover{background:var(--surface-subtle)}
+header h1{font-size:16px;font-weight:700;margin:0;white-space:nowrap}
+.header-sub{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav-link{font-size:13px;color:var(--accent);text-decoration:none;white-space:nowrap}
+.nav-link:hover{text-decoration:underline}
+.status-pill{font-size:12px;color:var(--muted);background:var(--surface-subtle);padding:2px 8px;border-radius:999px;border:1px solid var(--border);white-space:nowrap}
+
+/* 主体两栏固定高度布局 */
+main{flex:1;min-height:0;display:flex;overflow:hidden}
+aside{
+  width:280px;flex-shrink:0;
+  background:var(--surface);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow-y:auto;padding:12px;gap:12px;
+  transition:width .18s ease,padding .18s ease;
+}
+aside.collapsed{width:0;padding:0;border-right:none;overflow:hidden}
+.side-block{display:flex;flex-direction:column;gap:6px;padding-bottom:10px;border-bottom:1px solid #edf1ee}
+.side-block:last-child{border-bottom:none}
+.side-title{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin:0;display:flex;align-items:center;justify-content:space-between}
+.row-actions{display:flex;gap:6px}
+.row-actions button{flex:1}
+
+/* 通用表单控件 */
+input,select,textarea,button{
+  font:inherit;border:1px solid var(--border-strong);border-radius:6px;
+  padding:6px 10px;width:100%;margin:0;color:var(--text);background:var(--surface);
+}
+button{cursor:pointer;background:var(--surface-subtle);font-size:13px;font-weight:500}
+button:hover:not(:disabled){background:var(--accent-bg);border-color:#a9c2b3}
+button:disabled{opacity:.48;cursor:not-allowed}
+.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.btn-primary:hover:not(:disabled){background:#1e4e39;border-color:#1e4e39}
+.btn-sm{width:auto;padding:4px 9px;font-size:12px}
+.btn-danger{color:var(--danger);border-color:#e2c6bf;background:#fdf6f5}
+.btn-danger:hover:not(:disabled){background:#f8e6e2}
+label{display:block;font-size:12px;color:var(--muted);margin-top:6px}
+small{color:var(--muted);font-size:12px}
+a{color:var(--accent)}
+p{margin:4px 0;color:var(--muted)}
+.error{color:var(--danger)}
+
+/* 紧凑资料列表（解决按钮过多、大圆点、低信息密度） */
+#materials{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+#materials li{
+  display:flex;align-items:center;gap:4px;
+  padding:3px 4px;border-radius:6px;border:1px solid transparent;
+}
+#materials li:hover{background:var(--surface-subtle);border-color:var(--border)}
+#materials button[data-material]{
+  flex:1;min-width:0;text-align:left;background:transparent;border:none;
+  padding:4px 6px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#materials button[data-material]:hover{background:transparent;color:var(--accent)}
+#materials button[data-outline]{
+  width:auto;flex-shrink:0;padding:2px 7px;font-size:11px;
+  color:var(--muted);background:var(--surface);border:1px solid var(--border);
+}
+#materials button[data-outline]:hover{color:var(--accent);border-color:var(--accent)}
+
+/* 折叠抽屉统一样式 */
+details{font-size:13px}
+details summary{cursor:pointer;color:var(--text);font-weight:500;padding:3px 0;user-select:none}
+details summary:hover{color:var(--accent)}
+.compact-details{background:var(--surface-subtle);border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+.compact-details > summary{font-size:12px;color:var(--muted)}
+
+/* 右侧工作区：顶部状态条 + 中间独立滚动聊天区 + 底部固定输入框 */
+section.workspace{
+  flex:1;min-width:0;height:100%;
+  display:flex;flex-direction:column;background:var(--bg);overflow:hidden;
+}
+.workspace-bar{
+  flex-shrink:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:6px 20px;background:var(--surface);border-bottom:1px solid var(--border);font-size:12px;
+}
+.workspace-bar details{margin:0}
+.workspace-bar #notice{margin-left:auto;font-size:12px;color:var(--muted)}
+.chat-scroll{
+  flex:1;min-height:0;overflow-y:auto;padding:16px 24px;
+  display:flex;flex-direction:column;gap:12px;
+}
+.chat-inner{max-width:860px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+
+/* 阅读器卡片 */
+.reader-card{
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:14px 16px;
+}
+.reader-card h3{margin:0 0 8px;font-size:15px}
+.range{display:flex;gap:10px}
+.range label{flex:1}
+video,audio{width:100%;max-height:420px;border-radius:6px;margin-top:8px}
+.segments{display:flex;flex-direction:column;gap:4px}
+.segments button{width:100%;text-align:left;font-size:12px;background:var(--surface-subtle);padding:5px 8px}
+
+/* 对话气泡与排版 */
+#chat{display:flex;flex-direction:column;gap:14px}
+#chat article{
+  background:var(--surface);border:1px solid var(--border);border-radius:10px;
+  padding:14px 18px;
+}
+#chat article:has(.body.user){background:#edf4ef;border-color:#cfe0d5}
+article .body{overflow-wrap:anywhere;line-height:1.7}
+article .body.user{white-space:pre-wrap}
+.body strong,.body b{font-weight:700;color:#142821}
+.body h1,.body h2,.body h3,.body h4{color:var(--text);line-height:1.35;margin:14px 0 6px}
+.body table{display:block;max-width:100%;overflow:auto;border-collapse:collapse;margin:10px 0;font-size:13px}
+.body th,.body td{border:1px solid var(--border);padding:6px 10px;text-align:left;vertical-align:top}
+.body th{background:#eef4ee;font-weight:700}
+.body code{background:#eef2ee;border-radius:4px;padding:1px 5px;font:.9em ui-monospace,monospace}
+.body pre,pre{background:#f1f4f1;border-left:3px solid #9aaa9d;border-radius:5px;padding:10px 12px;font:12.5px/1.55 ui-monospace,monospace;max-height:260px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.body blockquote{border-left:3px solid #9aaa9d;margin:10px 0;padding:4px 12px;color:var(--muted)}
+.katex-display{overflow-x:auto;overflow-y:hidden;padding:6px 0}
+.sources,.feedback-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.sources button,.feedback-actions button{width:auto;font-size:12px;padding:4px 10px;border-color:#b7cabd;background:#f3f8f4}
+#starter-questions{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:12px 16px}
+#starter-questions .sources{margin-top:8px}
+
+/* 可折叠 Agent 运行进度条（解决图1常驻占满半屏问题） */
+#runtime-panel{
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;
+  padding:8px 12px;font-size:13px;
+}
+#runtime-details summary{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:13px;font-weight:600;color:var(--text);list-style:none;
+}
+#runtime-details summary::-webkit-details-marker{display:none}
+.runtime-summary-left{display:flex;align-items:center;gap:8px}
+.runtime-summary-toggle{font-size:12px;color:var(--muted);font-weight:400}
+#runtime-progress{margin:8px 0 4px;padding-left:20px;font-size:12px;color:var(--muted);line-height:1.6}
+.runtime-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;align-items:center}
+#runtime-draft{
+  background:var(--surface);border:1px dashed #8fa998;border-radius:10px;padding:14px 16px;
+}
+#runtime-draft-text{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:6px;line-height:1.7}
+
+/* 底部固定输入区（解决第5点：聊多少轮输入框都在底部） */
+.composer-wrap{
+  flex-shrink:0;background:var(--surface);border-top:1px solid var(--border);
+  padding:10px 24px 12px;
+}
+.composer-inner{max-width:860px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:8px}
+#ask-form{display:flex;flex-direction:column;gap:6px}
+#feedback-draft{padding:8px 10px;border:1px solid var(--border-strong);border-radius:8px;background:var(--surface-subtle)}
+#question{resize:none;min-height:56px;max-height:140px;padding:8px 10px;line-height:1.5}
+.composer-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.composer-options{display:flex;align-items:center;gap:12px;font-size:12px;color:var(--muted)}
+.composer-options label{display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer;color:var(--text)}
+.composer-options input[type="checkbox"]{width:auto;margin:0}
+#send{width:auto;padding:6px 18px}
+
+/* 顶部折叠面板（学习记录 / 记忆）浮层化 */
+#learning-panel,#memory-panel{
+  background:var(--surface);border:1px solid var(--border);border-radius:8px;
+  padding:8px 12px;
+}
+#tech-status{display:inline-block}
+
+@media(max-width:800px){
+  aside{position:fixed;left:0;top:52px;bottom:0;z-index:20;box-shadow:4px 0 16px rgba(0,0,0,.08)}
+  .header-sub{display:none}
+  .chat-scroll,.composer-wrap{padding-left:12px;padding-right:12px}
+}
 </style>
-<style>.body strong,.body b{font-weight:800;color:#172c25}.body h1,.body h2,.body h3,.body h4{color:#20312d;line-height:1.35;margin:18px 0 8px}.body table{display:block;max-width:100%;overflow:auto;border-collapse:collapse;margin:12px 0}.body th,.body td{border:1px solid #dce3dc;padding:7px 10px;text-align:left;vertical-align:top}.body th{background:#eef4ee;font-weight:800}.body code{background:#eef2ee;border-radius:4px;padding:2px 5px;font:0.9em ui-monospace,monospace}.body pre{background:#f1f4f1;border-left:3px solid #9aaa9d;border-radius:5px;padding:12px}.body blockquote{border-left:3px solid #9aaa9d;margin:12px 0;padding:4px 14px;color:#53675e}.sources button{border-color:#9aaa9d;background:#f2f7f2}.segments{display:flex;flex-direction:column;gap:4px}.segments button{width:100%;text-align:left;font-size:13px;background:#f7faf7;margin:0}</style>
-<header><h1>Learning Agent · 学懂当前的困惑</h1><p>上传讲义、笔记或课程音视频，围绕困惑提问；Agent 按需结合原文、图表与片段画面讲解。</p><small id="status">正在检查配置…</small> <small><a href="/survey">用过之后：填一分钟反馈</a></small><form id="account-bar" method="post" action="/logout" hidden style="display:inline"><small>已登录 <b id="account-name"></b> <button type="submit" style="width:auto;padding:2px 10px;margin:0 0 0 6px;font-size:13px">退出</button></small></form><details id="tech-status" hidden><summary>技术信息</summary><p id="tech-status-body"></p></details></header>
-<main><aside><h3>资料空间</h3><select id="spaces" aria-label="资料空间"></select><form id="space-form"><input id="space-name" placeholder="新空间名称" required maxlength="120"><button>创建空间</button></form>
-<form id="upload-form"><label>添加文档 / 音频 / 视频<input id="file" type="file" accept=".txt,.text,.md,.markdown,.rst,.tex,.csv,.tsv,.json,.log,.yaml,.yml,.pdf,.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.m2ts,.3gp,.ogv,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.wma,.aiff,.aif,.ac3,.mka" required></label><button>上传资料</button></form><p id="upload-progress" role="status"></p><button id="pause-upload" type="button" hidden>在当前文件块结束后暂停上传</button><div id="upload-recovery" hidden><small id="upload-recovery-hint"></small><button id="resume-upload" type="button">确认所选为同一原文件，继续上传</button><button id="cancel-upload" type="button">取消未完成上传并释放临时文件</button></div><ul id="materials"></ul><button id="prepare-index" type="button">准备语义检索</button><small id="index-status"></small><details id="navigation" hidden><summary id="navigation-title">资料目录</summary><div id="navigation-entries"></div><button id="navigation-more" type="button" hidden>继续查看目录</button><small>页面首行 / 时间分组，用于定位；不代表已理解整份资料。</small></details>
-<details id="jobs-panel" open><summary>后台处理任务</summary><p id="worker-state"></p><div id="jobs"></div><small>暂停在当前处理步骤结束后生效。取消会阻止发布；已经发出的云端请求可能仍会计费。</small></details>
-<label>学习会话<select id="conversations"></select></label><button id="new-conversation">新建会话</button><button id="delete-conversation" type="button">删除当前会话</button><p><small>可按需读取字幕、PDF和抽样画面；这不是逐帧观看或直接听音频。所读取内容和图像会发送给配置的模型服务。</small></p></aside>
-<section><div id="reader" hidden style="border-bottom:1px solid #dce3dc;padding-bottom:18px;margin-bottom:18px"><h3 id="reader-title"></h3><form id="page-form"><label>物理页码（从1计数）<input id="page-number" type="number" min="1" value="1" required></label><button>查看此页</button></form><button id="close-reader" type="button">关闭页面与选中位置</button><a id="open-page" target="_blank" rel="noopener">在新标签打开页面图像</a><img id="page-image" alt="PDF 页面预览" style="width:100%;max-height:680px;object-fit:contain;background:#fafafa"><details><summary>本页提取文字（图表关系请看图）</summary><pre id="page-text"></pre></details></div><div id="media-reader" hidden style="border-bottom:1px solid #dce3dc;padding-bottom:18px;margin-bottom:18px">
-<h3 id="media-title"></h3><details><summary>原始视频来源（选填）</summary><form id="source-form"><label>原视频网址<input id="source-url" type="url" maxlength="2048"></label><label>本片段在原视频的起点（秒）<input id="source-start" type="number" min="0" step="0.1" value="0" required></label><button>保存来源映射</button></form><small>回放和提问仍使用当前文件时间；来源映射用于找回原视频。</small></details><p id="media-state"></p><a id="origin-link" target="_blank" rel="noopener" hidden>打开原始来源</a><video id="video-player" controls preload="metadata" hidden></video><audio id="audio-player" controls preload="metadata" hidden></audio>
-<div class="range"><label>开始（秒）<input id="clip-start" type="number" min="0" step="0.1" value="0"></label><label>结束（秒，片段最多120秒）<input id="clip-end" type="number" min="0.1" step="0.1" value="30"></label></div>
-<button id="play-clip">播放 / 重听此段</button><button id="select-current">选中播放位置附近30秒</button><button id="select-clip">将此片段附在问题中</button>
-<form id="caption-form"><label>添加时间字幕（SRT / VTT / ASS / SSA / TTML / SBV / SUB）<input id="caption-file" type="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.sbv,.sub,.smi" required></label><button>上传字幕</button></form>
-<button id="transcribe">没有字幕：开始语音转写</button><button id="retry-media" hidden>重新准备媒体</button><small id="asr-hint"></small><details><summary>时间字幕与来源</summary><p id="caption-source"></p><div id="segments" style="max-height:240px;overflow:auto"></div></details><button id="close-media">关闭媒体与选中位置</button></div><div id="focus-hint"></div><div id="notice" role="status" aria-live="polite"></div><details id="learning-panel" hidden><summary>当前学习记录</summary><div id="learning-note"></div><div id="learning-questions"></div><details id="learning-editor"><summary>修正当前学习状态</summary><form id="learning-edit-form"><label>学习目标<input id="learning-goal" maxlength="240"></label><label><input id="learning-goal-pinned" type="checkbox" style="width:auto">固定此目标，切换话题时保留</label><label>当前主题<input id="learning-active_topic" maxlength="120"></label><label>具体卡点<textarea id="learning-confusion" maxlength="400" rows="2"></textarea></label><label>新增待解释问题<input id="learning-add-question" maxlength="240"></label><button>保存修改</button></form></details><button id="reset-learning" type="button">清空工作状态（保留原始对话）</button><details><summary>历史摘要与来源</summary><div id="learning-summary"></div></details><div id="learning-attempts"></div><div id="learning-feedback"></div><small>卡点与讲法由Agent记录，可在追问中纠正；“明白了”是你的自述，不代表客观掌握。</small></details><details id="memory-panel" hidden><summary>接续学习主题与记忆</summary>
-<p>默认独立学习。选择主题后可接续你保存的学习记录；当前问题和你填写的状态优先。</p>
-<form id="context-settings-form"><label>学习主题<select id="memory-topic"><option value="">不选择主题</option></select></label><label><input type="checkbox" id="memory-enabled" style="width:auto">在此会话接续该主题记忆</label><button>保存接续设置</button></form>
-<details><summary>创建学习主题</summary><form id="topic-form"><label>主题名称<input id="topic-title" maxlength="120" required></label><label>相关资料（可多选；不选则为纯讨论主题）<select id="topic-materials" multiple size="4"></select></label><button>创建主题</button></form></details>
-<div id="memory-state"></div><div id="memory-items"></div>
-<details id="memory-editor"><summary>保存希望延续的学习记录</summary><form id="memory-form"><label>类型<select id="memory-kind"><option value="preference">讲解偏好</option><option value="goal">学习目标</option><option value="unresolved">待解释问题</option></select></label><label>希望保存的内容<textarea id="memory-text" rows="3" maxlength="600" required></textarea></label><label>适用范围<select id="memory-material"><option value="">整个主题</option></select></label><label>来源回答（选填；保存表示你已确认这条记录）<select id="memory-source"><option value="">由我直接填写</option></select></label><button>确认保存为主题记忆</button></form></details>
-<small>修改、停用或遗忘会使相关会话的旧摘要和自动历史接续失效，保留你明确填写的状态。遗忘会移除记忆及其修订内容，原始对话仍保留，可另行回看。主题资料范围创建后固定。</small></details><section id="runtime-panel" hidden aria-label="当前问答任务"><p id="runtime-state" role="status" aria-live="polite"></p><ol id="runtime-progress"></ol><p id="runtime-hint"></p><button id="runtime-cancel" type="button" hidden>停止本轮</button><label id="runtime-retry-warning" hidden><input type="checkbox" id="runtime-retry-ack" style="width:auto">先前模型请求可能已经计费，我确认重试可能再次计费。</label><button id="runtime-resume" type="button" hidden>继续本轮</button><button id="runtime-retry-submit" type="button" hidden>重试确认上次提交</button></section><div id="runtime-draft" hidden style="border:1px dashed #9aaa9d;border-radius:8px;padding:16px;margin:12px 0"><small id="runtime-draft-label"></small><div id="runtime-draft-text" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:8px"></div></div><div id="starter-questions" hidden><small>可以这样开始：</small><div class="sources"><button type="button" data-starter="这份资料的核心结论是什么？">资料核心结论</button><button type="button" data-starter="请用一个小例子解释这个概念。">换个小例子</button><button type="button" data-starter="这个结论在资料里的哪一页或哪一段？">定位到来源</button></div></div><div id="chat"></div><form id="ask-form"><label for="question">你想弄懂什么？</label><div id="feedback-draft" hidden><p id="feedback-label"></p><label for="feedback-focus">对应的步骤或选中文字（选填，可修改）</label><textarea id="feedback-focus" rows="2" maxlength="1000"></textarea><button id="cancel-feedback" type="button">取消本次反馈</button></div><textarea id="question" rows="3" required maxlength="6000" placeholder="这段内容我没懂，能换个例子解释吗？"></textarea><div style="display:flex;align-items:center;gap:12px;margin-top:8px"><button id="send">提问 / 继续追问</button><label style="display:inline-flex;align-items:center;gap:6px;margin:0;font-weight:normal"><input id="web-search-toggle" type="checkbox" style="width:auto">联网搜索（补充资料外信息）</label></div></form></section></main>
-<script src="/static/vendor/marked/marked.umd.js"></script><script src="/static/vendor/dompurify/purify.min.js"></script><script src="/static/vendor/katex/katex.min.js"></script><script src="/static/vendor/katex/auto-render.min.js"></script><script src="/static/app.js?v=accounts-1"></script><script src="/static/memory.js?v=learning-memory-2"></script><script src="/static/runtime.js?v=runtime-rt3-1"></script></html>
+</head>
+<body>
+<header>
+  <div class="header-left">
+    <button id="toggle-sidebar" type="button" class="icon-btn" title="折叠 / 展开左侧资料栏" aria-label="折叠或展开左侧资料栏">☰ 资料</button>
+    <h1>Learning Agent</h1>
+    <span class="header-sub">多模态讲义与课程答疑</span>
+  </div>
+  <div class="header-right">
+    <span id="status" class="status-pill">检查配置…</span>
+    <a class="nav-link" href="/evaluation">评测审查</a>
+    <a class="nav-link" href="/survey">反馈</a>
+    <form id="account-bar" method="post" action="/logout" hidden style="display:inline-flex;align-items:center;gap:6px;margin:0">
+      <small><b id="account-name"></b></small>
+      <button type="submit" class="btn-sm">退出</button>
+    </form>
+    <details id="tech-status" hidden><summary style="font-size:12px">详情</summary><p id="tech-status-body"></p></details>
+  </div>
+</header>
+
+<main>
+  <aside id="sidebar">
+    <!-- 1. 会话切换（最高频） -->
+    <div class="side-block">
+      <div class="side-title">学习会话</div>
+      <select id="conversations" aria-label="学习会话"></select>
+      <div class="row-actions">
+        <button id="new-conversation" type="button" class="btn-primary">+ 新建会话</button>
+        <button id="delete-conversation" type="button" class="btn-danger">删除</button>
+      </div>
+    </div>
+
+    <!-- 2. 资料空间与紧凑资料列表 -->
+    <div class="side-block">
+      <div class="side-title">
+        <span>资料空间</span>
+        <button id="prepare-index" type="button" class="btn-sm" title="为当前空间建立或更新语义向量索引">建索引</button>
+      </div>
+      <select id="spaces" aria-label="资料空间"></select>
+      <small id="index-status"></small>
+      <ul id="materials"></ul>
+      <details id="navigation" class="compact-details" hidden>
+        <summary id="navigation-title">资料目录</summary>
+        <div id="navigation-entries" style="margin-top:6px;display:flex;flex-direction:column;gap:4px"></div>
+        <button id="navigation-more" type="button" class="btn-sm" style="margin-top:6px" hidden>加载更多</button>
+      </details>
+    </div>
+
+    <!-- 3. 低频管理折叠收纳（不再占满侧栏） -->
+    <div class="side-block">
+      <details class="compact-details">
+        <summary>+ 上传资料 / 新建空间</summary>
+        <form id="upload-form" style="margin-top:8px;display:flex;flex-direction:column;gap:6px">
+          <label style="margin:0">选择文档 / 音频 / 视频
+            <input id="file" type="file" accept=".txt,.text,.md,.markdown,.rst,.tex,.csv,.tsv,.json,.log,.yaml,.yml,.pdf,.mp4,.m4v,.mov,.mkv,.webm,.avi,.wmv,.flv,.mpg,.mpeg,.ts,.m2ts,.3gp,.ogv,.mp3,.m4a,.aac,.wav,.flac,.ogg,.oga,.opus,.wma,.aiff,.aif,.ac3,.mka" required>
+          </label>
+          <button>上传资料</button>
+        </form>
+        <p id="upload-progress" role="status"></p>
+        <button id="pause-upload" type="button" hidden>暂停上传</button>
+        <div id="upload-recovery" hidden>
+          <small id="upload-recovery-hint"></small>
+          <div class="row-actions" style="margin-top:4px">
+            <button id="resume-upload" type="button">继续上传</button>
+            <button id="cancel-upload" type="button" class="btn-danger">取消</button>
+          </div>
+        </div>
+        <form id="space-form" style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border);display:flex;gap:6px">
+          <input id="space-name" placeholder="新空间名称" required maxlength="120">
+          <button class="btn-sm">创建</button>
+        </form>
+      </details>
+
+      <details id="jobs-panel" class="compact-details">
+        <summary>后台处理任务</summary>
+        <p id="worker-state" style="margin-top:6px"></p>
+        <div id="jobs"></div>
+      </details>
+    </div>
+  </aside>
+
+  <section class="workspace">
+    <!-- 顶部辅助信息条 -->
+    <div class="workspace-bar">
+      <div id="focus-hint"></div>
+      <div id="notice" role="status" aria-live="polite"></div>
+    </div>
+
+    <!-- 中间独立滚动区域 -->
+    <div id="chat-scroll" class="chat-scroll">
+      <div class="chat-inner">
+        <!-- PDF 阅读器（点击资料/来源时显示） -->
+        <div id="reader" class="reader-card" hidden>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
+            <h3 id="reader-title" style="margin:0"></h3>
+            <div style="display:flex;gap:8px;align-items:center">
+              <form id="page-form" style="display:flex;gap:6px;align-items:center;margin:0">
+                <input id="page-number" type="number" min="1" value="1" required style="width:76px">
+                <button class="btn-sm">跳转页</button>
+              </form>
+              <a id="open-page" target="_blank" rel="noopener" class="nav-link">新标签看大图</a>
+              <button id="close-reader" type="button" class="btn-sm">关闭</button>
+            </div>
+          </div>
+          <img id="page-image" alt="PDF 页面预览" style="width:100%;max-height:520px;object-fit:contain;background:#fafafa;margin-top:10px;border-radius:6px">
+          <details style="margin-top:8px"><summary>本页提取文字（图表公式请看上方原图）</summary><pre id="page-text"></pre></details>
+        </div>
+
+        <!-- 音视频播放器（点击视频/来源时显示） -->
+        <div id="media-reader" class="reader-card" hidden>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+            <h3 id="media-title" style="margin:0"></h3>
+            <button id="close-media" type="button" class="btn-sm">关闭</button>
+          </div>
+          <p id="media-state"></p>
+          <a id="origin-link" target="_blank" rel="noopener" hidden class="nav-link">打开原始来源</a>
+          <video id="video-player" controls preload="metadata" hidden></video>
+          <audio id="audio-player" controls preload="metadata" hidden></audio>
+          <div class="range" style="margin-top:8px">
+            <label>开始（秒）<input id="clip-start" type="number" min="0" step="0.1" value="0"></label>
+            <label>结束（秒，最多120秒）<input id="clip-end" type="number" min="0.1" step="0.1" value="30"></label>
+          </div>
+          <div class="sources">
+            <button id="play-clip" type="button">播放此段</button>
+            <button id="select-current" type="button">选中当前附近30秒</button>
+            <button id="select-clip" type="button" class="btn-primary">附在问题中</button>
+            <button id="transcribe" type="button">语音转写</button>
+            <button id="retry-media" type="button" hidden>重新准备</button>
+          </div>
+          <small id="asr-hint"></small>
+          <details style="margin-top:8px"><summary>字幕、来源映射与上传字幕</summary>
+            <p id="caption-source"></p>
+            <div id="segments" class="segments" style="max-height:200px;overflow:auto;margin-bottom:8px"></div>
+            <form id="caption-form" style="display:flex;gap:6px;align-items:center;margin-bottom:8px">
+              <input id="caption-file" type="file" accept=".srt,.vtt,.ass,.ssa,.ttml,.dfxp,.sbv,.sub,.smi" required>
+              <button class="btn-sm">上传字幕</button>
+            </form>
+            <form id="source-form" style="display:flex;gap:6px;align-items:center">
+              <input id="source-url" type="url" maxlength="2048" placeholder="原视频网址（选填）">
+              <input id="source-start" type="number" min="0" step="0.1" value="0" required style="width:90px">
+              <button class="btn-sm">保存映射</button>
+            </form>
+          </details>
+        </div>
+
+        <!-- 学习记录与跨会话记忆（默认折叠，按需展开） -->
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <details id="learning-panel" hidden>
+            <summary>当前学习记录</summary>
+            <div id="learning-note" style="margin-top:6px"></div>
+            <div id="learning-questions"></div>
+            <details id="learning-editor"><summary>修正当前学习状态</summary>
+              <form id="learning-edit-form">
+                <label>学习目标<input id="learning-goal" maxlength="240"></label>
+                <label><input id="learning-goal-pinned" type="checkbox" style="width:auto">固定此目标，切换话题时保留</label>
+                <label>当前主题<input id="learning-active_topic" maxlength="120"></label>
+                <label>具体卡点<textarea id="learning-confusion" maxlength="400" rows="2"></textarea></label>
+                <label>新增待解释问题<input id="learning-add-question" maxlength="240"></label>
+                <button class="btn-sm" style="margin-top:6px">保存修改</button>
+              </form>
+            </details>
+            <button id="reset-learning" type="button" class="btn-sm" style="margin-top:6px">清空工作状态</button>
+            <details><summary>历史摘要与来源</summary><div id="learning-summary"></div></details>
+            <div id="learning-attempts"></div>
+            <div id="learning-feedback"></div>
+          </details>
+
+          <details id="memory-panel" hidden>
+            <summary>接续学习主题与跨会话记忆</summary>
+            <form id="context-settings-form" style="margin-top:6px">
+              <label>学习主题<select id="memory-topic"><option value="">不选择主题</option></select></label>
+              <label><input type="checkbox" id="memory-enabled" style="width:auto">在此会话接续该主题记忆</label>
+              <button class="btn-sm" style="margin-top:6px">保存设置</button>
+            </form>
+            <details><summary>创建学习主题</summary>
+              <form id="topic-form">
+                <label>主题名称<input id="topic-title" maxlength="120" required></label>
+                <label>相关资料（可多选）<select id="topic-materials" multiple size="4"></select></label>
+                <button class="btn-sm" style="margin-top:6px">创建主题</button>
+              </form>
+            </details>
+            <div id="memory-state"></div>
+            <div id="memory-items"></div>
+            <details id="memory-editor"><summary>保存希望延续的学习记录</summary>
+              <form id="memory-form">
+                <label>类型<select id="memory-kind"><option value="preference">讲解偏好</option><option value="goal">学习目标</option><option value="unresolved">待解释问题</option></select></label>
+                <label>内容<textarea id="memory-text" rows="2" maxlength="600" required></textarea></label>
+                <label>适用范围<select id="memory-material"><option value="">整个主题</option></select></label>
+                <label>来源回答（选填）<select id="memory-source"><option value="">由我直接填写</option></select></label>
+                <button class="btn-sm" style="margin-top:6px">保存为主题记忆</button>
+              </form>
+            </details>
+          </details>
+        </div>
+
+        <!-- 示例起手问题 -->
+        <div id="starter-questions" hidden>
+          <small>不知道怎么问？可以直接点一个试试：</small>
+          <div class="sources">
+            <button type="button" data-starter="这份资料的核心结论是什么？">资料核心结论</button>
+            <button type="button" data-starter="pre-norm 和 post-norm 的残差直通有什么区别？讲义和视频里怎么讲的？">结合讲义与视频解释概念</button>
+            <button type="button" data-starter="请用一个小例子解释这个概念。">换个小例子</button>
+          </div>
+        </div>
+
+        <!-- 对话主列表 -->
+        <div id="chat"></div>
+
+        <!-- 实时流式草稿 -->
+        <div id="runtime-draft" hidden>
+          <small id="runtime-draft-label"></small>
+          <div id="runtime-draft-text"></div>
+        </div>
+
+        <!-- Agent 运行过程（改为可折叠胶囊，完成后自动收起，不再死占半屏） -->
+        <section id="runtime-panel" hidden aria-label="当前问答任务">
+          <details id="runtime-details">
+            <summary>
+              <span class="runtime-summary-left">
+                <span id="runtime-state"></span>
+              </span>
+              <span id="runtime-toggle-hint" class="runtime-summary-toggle">点击展开/收起执行过程</span>
+            </summary>
+            <ol id="runtime-progress"></ol>
+            <p id="runtime-hint"></p>
+            <div class="runtime-actions">
+              <button id="runtime-cancel" type="button" class="btn-sm btn-danger" hidden>停止本轮</button>
+              <label id="runtime-retry-warning" hidden style="display:inline-flex;align-items:center;gap:4px;margin:0">
+                <input type="checkbox" id="runtime-retry-ack" style="width:auto">确认可能再次计费
+              </label>
+              <button id="runtime-resume" type="button" class="btn-sm btn-primary" hidden>继续本轮</button>
+              <button id="runtime-retry-submit" type="button" class="btn-sm" hidden>重试上次提交</button>
+            </div>
+          </details>
+        </section>
+      </div>
+    </div>
+
+    <!-- 底部固定输入栏 -->
+    <div class="composer-wrap">
+      <div class="composer-inner">
+        <form id="ask-form">
+          <div id="feedback-draft" hidden>
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+              <p id="feedback-label" style="margin:0;font-weight:600;color:var(--text)"></p>
+              <button id="cancel-feedback" type="button" class="btn-sm">取消反馈</button>
+            </div>
+            <textarea id="feedback-focus" rows="2" maxlength="1000" placeholder="对应的步骤或选中文字（选填）" style="margin-top:6px"></textarea>
+          </div>
+          <textarea id="question" rows="2" required maxlength="6000" placeholder="直接输入你想弄懂的问题（Enter 换行，点击右侧按钮发送）…"></textarea>
+          <div class="composer-footer">
+            <div class="composer-options">
+              <label><input id="web-search-toggle" type="checkbox">联网搜索（补充资料外信息）</label>
+            </div>
+            <button id="send" class="btn-primary">提问 / 追问</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script src="/static/vendor/marked/marked.umd.js"></script>
+<script src="/static/vendor/dompurify/purify.min.js"></script>
+<script src="/static/vendor/katex/katex.min.js"></script>
+<script src="/static/vendor/katex/auto-render.min.js"></script>
+<script src="/static/app.js?v=ui-phase1"></script>
+<script src="/static/memory.js?v=learning-memory-2"></script>
+<script src="/static/runtime.js?v=ui-phase1"></script>
+</body>
+</html>

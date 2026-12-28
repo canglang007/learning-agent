@@ -82,7 +82,7 @@ async function loadSpaces() {
 async function loadSpace(reset=false) {
   if(reset){clearFeedback();clearPosition();$('navigation').hidden=true;}localStorage.setItem('learning-space',space);
   const items=space?await api(`/spaces/${space}/materials`):[];
-  $('materials').innerHTML=items.map(m=>`<li><button type="button" data-material="${m.id}">${esc(m.name)}${m.format==='pdf'?' · '+m.page_count+'页':m.media_state?' · '+({processing:'准备中',ready:'可回放',failed:'准备失败'}[m.media_state]||m.media_state):''}</button><button type="button" data-outline="${m.id}">查看目录</button></li>`).join('');
+  $('materials').innerHTML=items.map(m=>`<li><button type="button" data-material="${m.id}" title="${esc(m.name)}">${esc(m.name)}${m.format==='pdf'?' · '+m.page_count+'页':m.media_state?' · '+({processing:'准备中',ready:'可回放',failed:'失败'}[m.media_state]||m.media_state):''}</button><button type="button" data-outline="${m.id}">目录</button></li>`).join('');
   const conversations=space?await api(`/spaces/${space}/conversations`):[];
   $('conversations').innerHTML=conversations.map(c=>`<option value="${c.id}">${esc(c.title||'新会话 '+c.id.slice(0,8))}</option>`).join('');
   await refreshIndex();
@@ -245,6 +245,7 @@ $('cancel-upload').onclick=guarded(async()=>{const pending=pendingUpload();if(!p
 $('new-conversation').onclick=guarded(async()=>{clearFeedback();if(!space)throw Error('请先创建资料空间');const c=await api(`/spaces/${space}/conversations`,{method:'POST'});await loadSpace();conversation=c.id;$('conversations').value=c.id;await loadChat();});
 $('delete-conversation').onclick=guarded(async()=>{clearFeedback();if(!conversation)throw Error('当前没有可删除的会话');if(!confirm('删除这个会话和它的全部问答记录？删除后无法恢复。'))return;await api(`/conversations/${conversation}`,{method:'DELETE'});conversation='';await loadSpace();notice('会话已删除');});
 $('ask-form').onsubmit=async e=>{e.preventDefault();await submitRuntimeQuestion();};
+if($('toggle-sidebar'))$('toggle-sidebar').onclick=()=>$('sidebar')?.classList.toggle('collapsed');
 $('materials').onclick=guarded(async e=>{
   if(e.target.dataset.outline)return showOutline(e.target.dataset.outline);
   const id=e.target.dataset.material;if(!id)return;const m=await api(`/spaces/${space}/materials/${id}`);

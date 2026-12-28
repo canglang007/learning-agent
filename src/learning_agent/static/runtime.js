@@ -1,6 +1,6 @@
 const pendingRunStates=['queued','running','cancelling','interrupted'];
 const runStateNames={queued:'等待执行',running:'正在处理',cancelling:'正在停止当前操作',interrupted:'本轮已中断',completed:'讲解已完成',budget_exhausted:'已在预算限制下交付',failed:'本轮未完成',cancelled:'本轮已停止'};
-const toolNames={list_materials:'查看资料目录',search_materials:'搜索资料',material_outline:'查看资料导航',read_context:'补读前后文',read_passage:'读取文字',read_page:'读取PDF文字',inspect_page:'查看PDF图像',inspect_media:'查阅音视频片段',recall_learning_context:'核对历史原话',deliver_explanation:'交付讲解'};
+const toolNames={list_materials:'查看资料目录',search_materials:'搜索资料',material_outline:'查看资料导航',read_context:'补读前后文',read_passage:'读取文字',read_page:'读取PDF文字',inspect_page:'查看PDF图像',inspect_media:'查阅音视频片段',recall_learning_context:'核对历史原话',web_search:'联网搜索',deliver_explanation:'交付讲解'};
 let runtimeBinding=0, runtimeSource=null, runtimeTimer=null, selectedRun=null, runtimeCursor=0;
 let draftGap=false;
 function paintDraft(){
@@ -44,7 +44,16 @@ function appendRunEvents(events){
 }
 function paintRun(run){
   if(!selectedRun||selectedRun.id!==run.id||selectedRun.revision!==run.revision)$('runtime-retry-ack').checked=false;
-  selectedRun=run;$('runtime-panel').hidden=false;$('runtime-state').textContent=runStateNames[run.state]||run.state;
+  const prevState=selectedRun?.state;
+  selectedRun=run;$('runtime-panel').hidden=false;
+  const stepCount=$('runtime-progress').children.length;
+  const label=runStateNames[run.state]||run.state;
+  $('runtime-state').textContent=stepCount&&!pendingRunStates.includes(run.state)?`${label}（共 ${stepCount} 步）`:label;
+  const details=$('runtime-details');
+  if(details){
+    if(pendingRunStates.includes(run.state)||run.state==='failed')details.open=true;
+    else if(prevState!==run.state)details.open=false;
+  }
   paintDraft();
   busy=pendingRunStates.includes(run.state);availability();
   $('runtime-cancel').hidden=!run.allowed_actions.includes('cancel');$('runtime-cancel').disabled=run.state==='cancelling';
