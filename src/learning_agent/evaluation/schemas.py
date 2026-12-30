@@ -34,6 +34,8 @@ class Gold(Spec):
     required_concepts: list[str] = []
     forbidden_claims: list[str] = []
     evidence_targets: list[Target] = []
+    require_all_evidence: bool = False
+    expected_route: Literal["direct", "fixed_rag", "agent"] | None = None
     review_required: bool = True
     numerical_checks: list[dict] = []
     state_equals: dict = {}

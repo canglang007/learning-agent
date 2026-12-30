@@ -215,7 +215,25 @@ cs10（剪枝）18 → 34、`hy_kv`（长上下文）5 → 8、`hy_flash` 62 →
 1. **精排换不换 → 已定：换（2026-11-24）。** 默认值已改为 `BAAI/bge-reranker-v2-m3-int8`，
    当前全量 Hit@5 0.807、MRR 0.676，模型 0.57 GB，单次提问 3.28s（无精排 0.25s）。
    精排候选数保持 20。差值、备选方案与取舍理由在[检索口径沿革](retrieval-history.md)。
-2. **跨讲题的判定口径 → 先待定（2026-11-24）。** 现有结论如实记为 0/4。
-   如果将来必须有可量化的进展，可行的方向只剩两条：把跨讲题的标注改成"讲清同一结论的
-   概括块"（需判断是否属于放宽判定），或允许 agent 端做两次分材料检索并把评测口径改成
-   "两次检索的并集"。两条都动了判定口径，本次不做。
+2. **跨讲题的判定口径 → 已按端到端 Agent 路径补做实测（2026-12-29）。** 单次全局检索（含精排）仍如实记为 0/4；端到端对照见第九节，不放宽原有标注区间与 `all` 判定。
+
+## 九、端到端 Agent 对照实测（2026-12-29）
+
+在完全相同的 11 材料 942 分块 7 讲语料（`bge-m3` + `bge-reranker-v2-m3-int8`，`dense_ready=true`）与 4 道 `all` 模式标注区间上，使用 `evals/cross-lecture-v1.json` 对比“单次全局检索 `fixed_rag`”与“完整 Agent 多步分材料取证（`max_steps=8`，`require_all_evidence=true`）”：
+
+- 产物目录：`data/evaluations/cross-lecture-v1-fixed-rag`、`data/evaluations/cross-lecture-v1-agent`、`data/evaluations/cross-lecture-v1-results.md`。
+
+| 配置 | 交付 | 逐目标证据 | 双目标同时命中 | 工具调用/失败 | 主模型 Token | P50 / P95 | 独立裁判全条件通过 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `fixed_rag`（单次全局） | 4/4 | 1/8 | **0/4** | 0/0 | 20,612 | 7.6s / 10.9s | 0/4 |
+| `learning-agent`（多步取证） | 3/4 | **5/8** | **1/4** | 40/1 | 248,526 | 38.3s / 39.4s | 1/3（另 1 轮 `needs_review`，1 轮 `fail`） |
+
+逐题观察：
+
+- `cross_long_context`：Agent 分别按 `material_id` 检索第四讲与 KV cache 一讲，**双目标标注区间全部命中（`all_evidence_targets: pass`）**。
+- `cross_flash_kv`：命中 `hy_kv` 标注区间，Flash Attention 侧取到同讲 500–610s / 1200–1310s 的搬运讲解（未落在标注区间 873–916s，故位置检查仍按严格口径记未命中），独立裁判内容复核全项通过（3/3/3）。
+- `cross_serve_cost`：命中 `cs9` 标注区间，第十讲取到 33:50 / 40:06 内存带宽段，漏掉标注的 42:19 批大小受显存硬限制段。
+- `cross_kv_reduce`（修复前）：命中 `hy_kv` 标注区间后，因并行调用 12 次观察工具占满 `execution_store.py` 原硬编码单轮上限 `12`，在第 4 步调用 `deliver_explanation` 时触发 `run_failed`。
+- **修复与复验**：随后将 `execution_store.py` 单轮工具上限调整为 `max(12, max_steps * 2)` 并将终态交付工具 `deliver_explanation` 豁免于观察工具计数。在 `learning-core-v5` 全量运行（`data/evaluations/multimodal-agent-v5-full-r2`）中，`cross_kv_reduce` 使用 14 次工具正常交付，**`hy_kv [1410,1452]` 与 `cs10_video [3840,3884]` 双目标精确区间全部命中（`all_evidence_targets: pass`）**。
+
+结论：单次全局检索在跨讲双证据上为 0/4 且裁判全条件通过 0/4；放开 Agent 分材料多步取证后，逐目标命中从 1/8 升至 5/8，单次实验中双目标精确命中为 1/4（`cross_long_context` 与修复后 v5 中的 `cross_kv_reduce` 均已实证可达），代价是约 12 倍主模型 Token 与 5 倍中位耗时。

@@ -77,6 +77,7 @@ def grade(trace, gold, assets):
     ]
     evidence = [(oid, e) for oid, m in manifests for e in m.get("evidence", [])]
     images = [(oid, e) for oid, m in manifests for e in m.get("images", [])]
+    target_results: list[tuple[bool, list[str]]] = []
     for i, target in enumerate(gold.get("evidence_targets", [])):
         modality = target.get("modality", "any")
         text_hits = [
@@ -94,12 +95,14 @@ def grade(trace, gold, assets):
             else bool(text_hits or image_hits)
         )
         strict = modality in {"image", "joint"}
+        refs = text_hits + image_hits
+        target_results.append((passed, refs))
         checks.append(
             check(
                 f"evidence_{i}",
                 "pass" if passed else "fail" if manifests and strict else "needs_review",
                 "模型输入中的证据位置匹配；内容支持关系仍需复核",
-                text_hits + image_hits,
+                refs,
             )
         )
         if not passed:
@@ -116,6 +119,37 @@ def grade(trace, gold, assets):
                     "evidence_refs": ["operations.input_ref", "tools"],
                 }
             )
+    if gold.get("require_all_evidence") and target_results:
+        all_passed = all(flag for flag, _refs in target_results)
+        all_refs = [ref for _flag, refs in target_results for ref in refs]
+        # 名称不以 evidence_ 开头，避免被逐目标统计重复计入 evidence_total。
+        checks.append(
+            check(
+                "all_evidence_targets",
+                "pass" if all_passed else "fail" if manifests else "needs_review",
+                f"全部标注证据命中：{sum(flag for flag, _ in target_results)}/{len(target_results)}",
+                all_refs,
+            )
+        )
+    if gold.get("expected_route"):
+        route_event = next(
+            (e for e in trace.get("events", []) if e.get("type") == "route.selected"),
+            None,
+        )
+        actual_route = (route_event or {}).get("payload", {}).get("route")
+        expected_route = gold["expected_route"]
+        checks.append(
+            check(
+                "route_match",
+                "pass"
+                if actual_route == expected_route
+                else "fail"
+                if actual_route
+                else "needs_review",
+                f"期望路由 {expected_route!r}，实际 {actual_route!r}",
+                ["events.route.selected"],
+            )
+        )
     for key, expected in gold.get("state_equals", {}).items():
         actual = (trace.get("learning_state") or {}).get(key)
         if isinstance(actual, dict) and isinstance(expected, str):

@@ -559,3 +559,150 @@ def test_summary_evidence_exposes_quoted_context_to_the_judge(tmp_path):
     assert items[0]["summary_id"] == "s1"
     # 无摘要 id / 无表 / 库缺失时如实返回空，不制造证据。
     assert summary_evidence(workspace, [{"schema_version": 1}]) == []
+
+
+def test_require_all_evidence_grades_cross_material_multi_step_hits():
+    from learning_agent.evaluation.baselines import summarize_rows
+    from learning_agent.evaluation.graders import grade
+
+    assets = {"cs9_video": {"id": "m9"}, "cs10_video": {"id": "m10"}}
+    gold = {
+        "evidence_targets": [
+            {"asset": "cs9_video", "seconds": [4462, 4505], "modality": "text"},
+            {"asset": "cs10_video", "seconds": [2539, 2579], "modality": "text"},
+        ],
+        "require_all_evidence": True,
+    }
+    base_trace = {
+        "state": "completed",
+        "answer": "两讲对比答案",
+        "messages": [{"role": "assistant", "kind": "answer", "content": "两讲对比答案"}],
+        "tools": [],
+        "events": [{"type": "route.selected", "payload": {"route": "agent", "reason": "cross_material_comparison"}}],
+        "operations": [
+            {
+                "id": "op-1",
+                "purpose": "main_model",
+                "input_ref": {
+                    "schema_version": 1,
+                    "images": [],
+                    "evidence": [
+                        {"hits": [{"material_id": "m9", "start_seconds": 4461.7, "end_seconds": 4505.3}]}
+                    ],
+                },
+            }
+        ],
+    }
+    one_hit = grade(base_trace, gold, assets)
+    by_name = {c["name"]: c["status"] for c in one_hit["checks"]}
+    assert by_name["evidence_0"] == "pass"
+    assert by_name["all_evidence_targets"] == "fail"
+
+    both_trace = {
+        **base_trace,
+        "operations": [
+            *base_trace["operations"],
+            {
+                "id": "op-2",
+                "purpose": "main_model",
+                "input_ref": {
+                    "schema_version": 1,
+                    "images": [],
+                    "evidence": [
+                        {"hits": [{"material_id": "m10", "start_seconds": 2538.4, "end_seconds": 2579.7}]}
+                    ],
+                },
+            },
+        ],
+    }
+    both_hit = grade(both_trace, gold, assets)
+    by_name_both = {c["name"]: c["status"] for c in both_hit["checks"]}
+    assert by_name_both["evidence_0"] == "pass"
+    assert by_name_both["evidence_1"] == "pass"
+    assert by_name_both["all_evidence_targets"] == "pass"
+
+    summary = summarize_rows(
+        [
+            {"variant": "agent", "status": "completed", "checks": one_hit["checks"], "route": "agent"},
+            {"variant": "agent", "status": "completed", "checks": both_hit["checks"], "route": "agent"},
+        ]
+    )["agent"]
+    # per-target evidence_total 不应把 all_evidence_targets 重复计入。
+    assert summary["evidence_total"] == 4
+    assert summary["evidence_pass"] == 3
+    assert summary["evidence_all_total"] == 2
+    assert summary["evidence_all_pass"] == 1
+
+
+def test_expected_route_and_report_route_summary(tmp_path):
+    from learning_agent.evaluation.baselines import summarize_rows
+
+    routing_suite = Suite.model_validate(
+        {
+            "id": "routing-check",
+            "cases": [
+                {
+                    "id": "general",
+                    "family": "general",
+                    "turns": [
+                        {
+                            "id": "explain",
+                            "input": {"question": "用简短例子讲清近似和严格相等的区别。"},
+                            "gold": {
+                                "required_concepts": ["近似需说明误差条件"],
+                                "expected_route": "direct",
+                            },
+                        }
+                    ],
+                }
+            ],
+        }
+    )
+    model = Scripted([{"role": "assistant", "content": "近似允许受控误差。"}, deliver("近似允许受控误差。")])
+    output = tmp_path / "routing-exp"
+    result = asyncio.run(
+        run_experiment(
+            output,
+            routing_suite,
+            {},
+            {"auto": {"route_policy": "auto"}, "agent": {"route_policy": "agent"}},
+            base=Settings(_env_file=None, data_root=tmp_path, max_steps=3),
+            provider_factory=lambda _: model,
+        )
+    )
+    rows = {r["variant"]: r for r in result["rows"]}
+    assert rows["auto"]["route"] == "direct"
+    assert rows["auto"]["route_reason"] == "general_question"
+    assert any(c["name"] == "route_match" and c["status"] == "pass" for c in rows["auto"]["checks"])
+    assert rows["agent"]["route"] == "agent"
+    assert any(c["name"] == "route_match" and c["status"] == "fail" for c in rows["agent"]["checks"])
+
+    summary = summarize_rows(result["rows"])
+    assert summary["auto"]["route_counts"] == {"direct": 1}
+    assert summary["auto"]["route_match_pass"] == 1 and summary["auto"]["route_match_total"] == 1
+    assert summary["agent"]["route_counts"] == {"agent": 1}
+    assert summary["agent"]["route_match_pass"] == 0 and summary["agent"]["route_match_total"] == 1
+
+
+def test_prepare_custom_display_name_and_clone_hardlinks_materials(tmp_path):
+    from learning_agent.evaluation.runner import clone, prepare
+
+    raw = tmp_path / "EfM546A79aM.txt"
+    raw.write_text("KV cache memory bandwidth bottleneck")
+    baseline = tmp_path / "corpus"
+    corpus = prepare(
+        baseline,
+        {"cs10": {"path": str(raw), "name": "cs336-lecture10.txt"}},
+        Settings(_env_file=None, data_root=baseline, embedding_provider="disabled", rerank_model=""),
+    )
+    assert corpus["assets"]["cs10"]["name"] == "cs336-lecture10.txt"
+
+    # clone 硬链接 materials 下的静态文件并保持目录隔离。
+    sample = baseline / "materials" / "sample.bin"
+    sample.write_bytes(b"media-payload")
+    trial = tmp_path / "trial"
+    clone(baseline, trial)
+    cloned_sample = trial / "materials" / "sample.bin"
+    assert cloned_sample.stat().st_ino == sample.stat().st_ino
+    (trial / "materials" / "trial-only.png").write_bytes(b"png")
+    assert not (baseline / "materials" / "trial-only.png").exists()

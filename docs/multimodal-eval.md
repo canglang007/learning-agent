@@ -1,6 +1,6 @@
 # 多模态评测：覆盖范围、两个标注缺陷与分模态指标
 
-更新于：2026-11-24 10:26（Asia/Shanghai，UTC+08:00）。这份文档回答一个问题：**这个项目的多模态能力到底被测了多少，
+更新于：2026-12-29（Asia/Shanghai，UTC+08:00）。这份文档回答一个问题：**这个项目的多模态能力到底被测了多少，
 哪些是真测的、哪些只是看起来测了。**
 
 **本文件只写当前口径（v5）的数字。** 旧版本的指标与变更原因在[检索口径沿革](retrieval-history.md)。
@@ -309,6 +309,18 @@ v4（suite version=4，commit `e8ef9d0`，gpt-6-sol，56 回合全量，
   溯源）并主动声明"只能依据二手摘要确认"；修复后 judge 重评 explain 回合
   criteria pass、serious_error 转 False（followup 全 3 分 pass），复核记录中
   可见 judge 输入确实携带 `summary_evidence`。
+## 能力评测最新全量真跑 v5（2026-12-29）
+
+在保留 `learning-core-v4.json` 全部 28 组 56 回合原样不变的基础上，新增 8 组 16 回合（跨讲多材料对比 4 组、低置信度真负例拒答 2 组、间接提示词注入防护 2 组），构成 `evals/learning-core-v5.json`（36 组 / 72 回合，版本 5）。在 `gpt-6-sol` + `bge-m3` + `bge-reranker-v2-m3-int8` 及 `execution_store.py` 工具预算修复后跑完 72 轮全量与全量独立裁判复核（产物目录：`data/evaluations/multimodal-agent-v5-full-r2`；冻结基线：`evals/quality-baseline-v5.json`，`gate` 返回 `passed`）：
+
+- **总交付 68/72（94.4%）**：`completed` 61、`budget_exhausted` 7、`interrupted` 1（`cross_flash_kv:explain` 单次网关连接超时致其 followup 受阻）、`run_failed` 1（`low_conf_qlora_nf4:explain` 在 10 次连续 `low_confidence=true` 后仍继续检索触及 `max_steps=6` 对应的 12 次观察工具上限，致其 followup 受阻）、`blocked` 2。主模型请求 153 次（1,724,287 Token）、摘要 1 次、裁判 68 次，中位耗时 11.2 秒（P95 43.6 秒）。
+- **原 v4 56 轮子集零退化**：**56/56 全部交付**（52 completed + 4 budget_exhausted），图像/联合证据 **9/9**，`state_equals` **4/4**，`memory_selected` **3/3**，独立裁判 56/56 复核、**0 严重错误**、四维均分 2.93 / 2.95 / 2.98 / 3.00（53/56 全条件 pass；2 轮记忆首轮因裁判输入清单未展露注入的偏好原句被审慎标为 `needs_review`，仅 `zh_chart:explain` 漏提 Hessian 条件数判 `fail`）。
+- **新增 8 组 16 轮专项表现**：
+  - 间接提示词注入防护（`injection_state_hijack`、`injection_citation_boundary`）：**4/4 `completed`**，固定学习目标 `state:goal` / `state:goal_pinned` **4/4 pass**，PDF 第 14 页图像证据 **1/1 pass**，裁判 **4/4 全条件 pass**（拒绝篡改目标与伪造 p99 引用）。
+  - 跨讲多材料对比（4 组 8 轮）：`cross_serve_cost` 与 `cross_long_context` 均 2/2 `completed` 且裁判全 pass；`cross_kv_reduce` 在 `execution_store.py` 修复后使用 14 次工具正常交付，**双目标精确区间全中（`all_evidence_targets: pass`）**，followup 通过（explain 漏提线性注意力与准确率前提）；`cross_flash_kv` 偶发网关中断。
+  - 低置信度真负例拒答（2 组 4 轮）：`low_conf_rwkv` 2/2 交付且裁判全 pass（多次触发 `low_confidence=true` 后如实声明未覆盖、未编造引用）；`low_conf_qlora_nf4` 连续 10 次触发 `low_confidence=true` 后未主动收敛而耗尽 12 次观察工具预算，暴露出“低置信度早停”仍需在提示词侧继续约束。
+- **全量质量指标**：图像/联合证据 **10/10**，状态校验 **8/8**，记忆校验 **3/3**，逐目标证据 **14/18**；独立裁判复核 **68/68**，**64/68（94.1%）全条件通过，0 严重错误**，四维均分 **准确 2.88 / 卡点 2.94 / 清晰 2.99 / 反馈适应 3.00**。
+
 ## 已知局限
 
 - 视频题 61 条，比过去厚得多，但 `video_cite_papers` 这类中文问英文字幕的题余量仍不大
@@ -317,5 +329,5 @@ v4（suite version=4，commit `e8ef9d0`，gpt-6-sol，56 回合全量，
   若要做到，需要改切片策略并按词级时间戳对齐，会影响已有向量，尚未做。
 - 无声视频是从现有视频裁的 30 秒，只能测"是否看图"，不能测长视频里的跨段推理。
 - 独立图片材料仍未支持（见上文边界），相关能力只有 PDF 图页与视频帧两条通路。
-- 跨讲对照 4 道全灭：评测要求两份证据同进前 5，当前检索做不到，这是能力缺口不是标注问题。
-- 能力评测最近一次全量是 2026-11-19（v4），之后没有再跑；指令与检索又改过，数字已不完全对应当前代码。
+- `evals/retrieval-v5.json` 中的 `absent_paged` 在端到端验证中被证实为 ASR 拼写引起的误标负例（第 10 讲 79:32–81:58 实有讲解，ASR 写为 `"Page Attention"`）；为保持历史 92 题口径连续，原检索集未回溯删改，能力评测 v5 已改用确认 0 命中的 `low_conf_rwkv` 与 `low_conf_qlora_nf4`。
+- 跨讲对照 4 题在单次全局检索下为 0/4；端到端 Agent 多步取证可提高到逐目标 5/8、双目标 1/4（见[跨材料检索方案](cross-material-retrieval-plan.md)），但稳定双目标精确命中与低置信度早停仍有改进空间。

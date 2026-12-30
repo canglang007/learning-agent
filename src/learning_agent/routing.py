@@ -69,6 +69,12 @@ _LECTURE_REF = re.compile(
     r"(?:第\s*(?:[0-9]+|[一二三四五六七八九十]+)\s*[讲课]|(?:lecture|lec)\s*#?\s*\d+)",
     re.IGNORECASE,
 )
+# 显式提到纯文本/标记类资料文件名（如 study-notes.md、notes.txt），避免漏判为直答；
+# 要求扩展名前有文件名主体，避免把讨论格式本身的通用问句（如“什么是 .md 文件”）误判为检索。
+_TEXT_FILE_REF = re.compile(
+    r"(?<![a-z0-9_.-])[a-z0-9][a-z0-9._-]*\.(?:md|markdown|txt|text|rst|tex|csv|tsv|json|log|yaml|yml)(?![a-z0-9_.-])",
+    re.IGNORECASE,
+)
 
 
 def choose_route(
@@ -105,14 +111,19 @@ def choose_route(
     has_course_code = bool(material_names and mentions_course_code(text, course_codes(material_names)))
     has_material_term = any(term in text for term in _MATERIAL_TERMS)
     lecture_refs = _LECTURE_REF.findall(text)
-    if len(set(lecture_refs)) >= 2:
+    text_file_refs = _TEXT_FILE_REF.findall(text)
+    if len(set(lecture_refs)) >= 2 or len(set(text_file_refs)) >= 2:
         return "agent", "cross_material_comparison"
-    if (has_course_code or has_material_term or lecture_refs) and _CROSS_MATERIAL.search(text):
+    if (
+        has_course_code or has_material_term or lecture_refs or text_file_refs
+    ) and _CROSS_MATERIAL.search(text):
         return "agent", "cross_material_comparison"
     if has_course_code:
         return "fixed_rag", "course_code_reference"
     if lecture_refs:
         return "fixed_rag", "lecture_reference"
+    if text_file_refs:
+        return "fixed_rag", "material_file_reference"
     if has_material_term:
         return "fixed_rag", "material_reference"
     return "direct", "general_question"

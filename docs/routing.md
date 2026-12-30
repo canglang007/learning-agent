@@ -1,6 +1,6 @@
 # 自动路由：直答、固定检索与 Agent
 
-更新于：2026-11-15 22:20:00（Asia/Shanghai，UTC+08:00）。
+更新于：2026-12-29（Asia/Shanghai，UTC+08:00）。
 
 默认 `LA_ROUTE_POLICY=agent`，保持原来的完整 Agent 行为。设置为 `auto` 后，Runtime 会在提交回合时选择一个执行模式；路由是确定性的，不额外调用模型。
 
@@ -15,13 +15,17 @@
 ## 路由顺序
 
 1. `LA_ROUTE_POLICY` 不是 `auto` → `agent`。
-2. 有 `focus` → `agent`。
-3. 有 `feedback` → `agent`。
-4. 已有完成的上一回合（本次是追问）→ `agent`。
-5. 问题包含“第 N 页、PDF、页面、图、公式、视频、字幕、帧、秒、回放”等明确视觉/时间线索 → `agent`。
-6. 问题提到当前空间**资料名里的课程标识**（如 `cs336-architecture.pdf` → `cs336`）→ `fixed_rag`。
-7. 问题包含“资料、课件、讲义、笔记、材料、课程、论文、原文、出处、检索、搜索”等资料线索 → `fixed_rag`。
-8. 其余 → `direct`。
+2. 本轮开启外部联网搜索（`web_search=true`）→ `agent`。
+3. 有 `focus` → `agent`。
+4. 有 `feedback` → `agent`。
+5. 已有完成的上一回合（本次是追问）→ `agent`。
+6. 问题包含“第 N 页、PDF、页面、图、公式、视频、字幕、帧、秒、回放”等明确视觉/时间线索，或音视频/PDF 文件名 → `agent`。
+7. 问题提到两个及以上讲次（如“第九讲……第十讲”）、两个及以上纯文本文件名，或在提及课程标识 / 讲次 / 纯文本文件名 / 通用资料词的同时包含跨材料对比词（如“对比、比较、各自、分别、两讲、多份”）→ `agent`（`cross_material_comparison`）。
+8. 问题提到当前空间**资料名里的课程标识**（如 `cs336-architecture.pdf` → `cs336`）→ `fixed_rag`（`course_code_reference`）。
+9. 问题提到单个讲次（如“第十讲”）→ `fixed_rag`（`lecture_reference`）。
+10. 问题提到带文件主体的纯文本/标记类文件名（如 `study-notes.md`、`notes.txt`；单纯讨论 `.md`/`.txt` 格式名不触发）→ `fixed_rag`（`material_file_reference`）。
+11. 问题包含“资料、课件、讲义、笔记、材料、课程、论文、原文、出处、检索、搜索”等资料线索 → `fixed_rag`（`material_reference`）。
+12. 其余 → `direct`（`general_question`）。
 
 课程标识不写死在代码里：路由时读取当前空间的资料名，取出其中形如 `cs336` / `stat20` 的标识词，再检查问题里是否作为独立词出现。换一门课只需有对应文件，不改路由代码；资料里没有该标识时不会凭空命中。
 
@@ -42,20 +46,26 @@
 ```bash
 # evals/variants-auto.json 包含 agent / auto 两个变体
 uv run python -m learning_agent.evaluation run \
-  --suite evals/learning-core-v1.json \
-  --assets data/demo/assets.local.json \
+  --suite evals/routing-v1.json \
+  --assets data/evaluations/multimodal-v1/bindings-full-v5.local.json \
   --variants evals/variants-auto.json \
-  --output data/evaluations/routing-v1 --real
+  --split all \
+  --output data/evaluations/routing-v1-full \
+  --max-turns 120 --max-main-attempts 450 --max-judge-attempts 120 --real
 ```
 
-`results` 表增加 route 后，重点看：
+`results` 表增加 route 与 `route_match` 后，重点看：
 
-- 简单文本 Case 的主模型 Token 是否下降；
-- 多模态/证据 Case 的证据检查和内容复核是否退化；
-- 路由错误的 Case 是否符合规则，是否需要加规则或回退到 Agent；
+- 简单文本与单材料检索 Case 的主模型 Token 和中位耗时是否下降；
+- 多模态/跨讲证据 Case 的证据检查和内容复核是否退化；
+- `fixed_rag` 单次检索在难查询上是否因无法改写查询而产生质量损失；
 - P50/P95 是否因少一次工具循环而下降。
 
-本机 6 回合试点中，自动路由把主模型 Token 从 59,467 降到 44,152（约 −26%），工具调用从 11 降到 7，内容复核仍为 6/6；详见[评测结果](evaluation-results.md)。
+2026-12-29 完整对照（`evals/routing-v1.json`，28 Case / 56 轮 × 2 变体 = 112 轮，产物 `data/evaluations/routing-v1-full`）：
+
+- `auto` 变体路由准确率 **55/55（100%）**（实际分布 `direct` 7 / `fixed_rag` 8 / `agent` 40；1 轮因前序 `cross_kv_reduce` 触及修复前的 12 工具上限而受阻）。
+- 全量主模型 Token 从 `1,443,553` 降至 `1,191,309`（**−17.5%**），工具调用从 `176` 降至 `133`（**−24.4%**），交付 `52/56 → 54/56`，证据检查 `13/18 → 14/18`（多模态与跨讲均未退化），独立裁判通过 `48/52（92.3%，1 例严重错误）→ 49/54（90.7%，0 例严重错误）`。
+- 两边均交付的 50 个配对回合中，总 Token 下降 **14.9%**；其中 `auto` 选 `direct` 的 7 轮省 **24.5%**（P50 `6.8s → 4.9s`），选 `fixed_rag` 的 7 轮省 **89.1%**（P50 `39.5s → 10.7s`），但 `fixed_rag` 在 2 道单次召回偏难的题（`retrieve_residual`、`cs10_kv_recipe`）上因无法改写查询出现内容漏项。完整账目见[评测结果](evaluation-results.md)。
 
 ## 当前边界
 

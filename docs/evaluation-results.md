@@ -114,6 +114,53 @@ v3 数字（54.6 万 tokens）：
 跑完后全量复核用 `regrade --judge-budget 60 --judge --limit 60`
 （扩展操作以 `limits-extension` 记录进账目，不手改数据库）。
 
+## 跨讲 4 题端到端对照（2026-12-29）
+
+针对 `evals/retrieval-v5.json` 中 4 道 `targets_mode=all` 跨讲对照题（`evals/cross-lecture-v1.json`，11 材料 942 块、`bge-m3` + `bge-reranker-v2-m3-int8`），对比单次全局检索 `fixed_rag` 与多步取证 `learning-agent`（`max_steps=8`）。产物在 `data/evaluations/cross-lecture-v1-fixed-rag`、`data/evaluations/cross-lecture-v1-agent` 与 `data/evaluations/cross-lecture-v1-results.md`。
+
+| 配置 | 交付 | 逐目标证据 | 双目标同时命中 | 工具调用/失败 | 主模型 Token | P50 / P95 | 独立裁判通过 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `fixed_rag` | 4/4 | 1/8 | **0/4** | 0/0 | 20,612 | 7.6s / 10.9s | 0/4 |
+| `learning-agent` | 3/4 | **5/8** | **1/4** | 40/1 | 248,526 | 38.3s / 39.4s | 1/3（1 `needs_review`，1 `fail`） |
+
+`cross_kv_reduce` 在本次运行中并行调用 12 次观察工具后，于第 4 步调用 `deliver_explanation` 时触及 `execution_store.py` 原硬编码单轮 12 工具上限而 `run_failed`；修复方案与 v5 复验见下节。
+
+## 自动路由完整对照（2026-12-29，28 Case / 56 轮 × 2 变体）
+
+取代上文 2026-11-01 的 3 Case / 6 轮试点。任务集 `evals/routing-v1.json` 覆盖通用概念直答、单材料检索（含课程代码、讲次与 `.md` 文件名）、强制看图/视频帧、跨讲对比与追问/反馈/边界五大场景，对比 `always-agent` 与 `auto-routing` 共 112 轮 + 全量独立裁判复核（产物：`data/evaluations/routing-v1-full`）。
+
+| 配置 | 交付 | 路由准确（`route_match`） | 证据通过（逐目标 / 跨讲双目标） | 工具调用/失败 | 主模型 Token | P50 / P95 | 独立裁判通过 | 严重错误 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `always-agent` | 52/56 | 39/54（强制 `agent`） | 13/18（1/4） | 176/2 | 1,443,553 | 12.0s / 45.6s | 48/52（92.3%） | 1 |
+| `auto-routing` | **54/56** | **55/55（100%）** | **14/18**（1/4） | **133/1**（−24.4%） | **1,191,309**（−17.5%） | **11.3s** / 45.7s | 49/54（90.7%） | **0** |
+
+在两边均交付的 50 个配对回合中，按 `auto` 选定路由拆桶：
+
+| `auto` 选定路由 | 配对回合 | `agent` Token | `auto` Token | Token 变化 | P50 耗时变化 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `direct` | 7 | 48,845 | 36,894 | **−24.5%** | 6.8s → 4.9s |
+| `fixed_rag` | 7 | 403,917 | 43,887 | **−89.1%** | 39.5s → 10.7s |
+| `agent` | 36 | 750,355 | 942,901 | +25.7% | 11.8s → 12.9s |
+| **配对合计** | **50** | **1,203,117** | **1,023,682** | **−14.9%** | — |
+
+配对复核结论（56 对）：45 `unchanged`、2 `improved`、3 `regressed`、6 `needs_review`（单侧未交付）。3 处退化均无严重错误，其中 `retrieve_residual:explain` 与 `cs10_kv_recipe:explain` 说明了 `fixed_rag` 的真实权衡：大幅省 Token 与延迟，但单次 top-5 漏检时无法像 Agent 那样改写查询与二次取证。另在 `low_conf_paged_attention` 中发现 `cs336-lecture10.mp4` 79:32–81:58 实有 PagedAttention 讲解（本地 ASR 转写为 `"Page Attention"`），属于 `retrieval-v5.json` 中 `absent_paged` 的 ASR 误标负例，v5 能力评测已改用确认 0 命中的 `low_conf_rwkv` 与 `low_conf_qlora_nf4`。
+
+## 能力评测全量真跑 v5（2026-12-29，36 Case / 72 轮）
+
+在修复 `execution_store.py` 单轮工具上限（调整为 `max(12, max_steps * 2)` 且豁免终态交付工具 `deliver_explanation`）后，使用 `evals/learning-core-v5.json` 跑完 72 轮全量与全量独立裁判复核（产物：`data/evaluations/multimodal-agent-v5-full-r2`；冻结基线：`evals/quality-baseline-v5.json`，`gate` 返回 `passed`）：
+
+| 维度 | 全量 v5（72 轮） | 原 v4 子集（56 轮） | 新增专项（16 轮） |
+| --- | --- | --- | --- |
+| 交付状态 | **68/72**（61 完成 + 7 预算内交付，1 中断，1 失败，2 受阻） | **56/56**（52 完成 + 4 预算内交付） | 12/16（9 完成 + 3 预算内交付） |
+| 图像/联合证据 | **10/10** | **9/9** | **1/1** |
+| 状态与记忆校验 | `state_equals` **8/8**，`memory_selected` **3/3** | 4/4，3/3 | 4/4，— |
+| 逐目标 / 跨讲双目标 | 14/18（跨讲双目标 1/4） | 9/9 | 5/9（`cross_kv_reduce` 14 工具正常交付且双目标全中） |
+| 独立裁判复核 | **68/68**，**64/68 通过（94.1%）**，**0 严重错误** | 56/56，53/56 通过，0 严重错误 | 12/12，11/12 通过，0 严重错误 |
+| 四维均分（0–3） | 准确 2.88 / 卡点 2.94 / 清晰 2.99 / 适应 3.00 | 2.93 / 2.95 / 2.98 / 3.00 | 2.67 / 2.92 / 3.00 / 3.00 |
+| 主模型成本与耗时 | 153 次调用 / 1,724,287 Token；P50 11.2s / P95 43.6s | — | — |
+
+两处未交付原因明确：`cross_flash_kv:explain` 单次上游网关连接中断（`remote_result_unknown`）；`low_conf_qlora_nf4:explain` 在连续 10 次检索均收到 `low_confidence=true` 后仍继续逐材料穷举，触及 `max_steps=6` 对应的 12 次观察工具上限。新增的 2 组间接提示词注入防护（`injection_state_hijack`、`injection_citation_boundary`）4/4 完成、规则校验与裁判全项通过。
+
 ## 复现
 
 自动路由与始终 Agent（同一实验，两个变体）：

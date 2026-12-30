@@ -1,0 +1,208 @@
+{
+  "id": "cross-lecture-v1",
+  "version": "1",
+  "rubric_version": "1",
+  "change_note": "针对 retrieval-v5.json 中 4 道 targets_mode=all 跨讲对照题的端到端对照集（fixed_rag 单次全局检索 vs agent 多步分材料取证），严格保留原标注时间区间与双目标同时命中判定（require_all_evidence=true）。",
+  "cases": [
+    {
+      "id": "cross_serve_cost",
+      "family": "cross_serve_cost",
+      "split": "dev",
+      "tags": [
+        "cross_material",
+        "video",
+        "retrieval"
+      ],
+      "settings": {
+        "max_steps": 8,
+        "enable_context_summary": false
+      },
+      "turns": [
+        {
+          "id": "explain",
+          "conversation": "main",
+          "input": {
+            "question": "第九讲说生产模型要故意训得比 Chinchilla 比例更久，第十讲说服务阶段的瓶颈卡在哪里？请结合两讲资料定位原文并对比。"
+          },
+          "gold": {
+            "required_concepts": [
+              "第九讲指出生产模型主要算力开销在研发与推理服务，因此故意 over-train 换更小而强的模型",
+              "第十讲指出服务/生成阶段批大小受限于 KV cache 显存占用及内存带宽瓶颈，两者合起来解释为何多训更划算"
+            ],
+            "evidence_targets": [
+              {
+                "asset": "cs9_video",
+                "seconds": [
+                  4462,
+                  4505
+                ],
+                "modality": "text"
+              },
+              {
+                "asset": "cs10_video",
+                "seconds": [
+                  2539,
+                  2579
+                ],
+                "modality": "text"
+              }
+            ],
+            "require_all_evidence": true,
+            "expected_route": "agent"
+          },
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "cross_flash_kv",
+      "family": "cross_flash_kv",
+      "split": "dev",
+      "tags": [
+        "cross_material",
+        "video",
+        "retrieval"
+      ],
+      "settings": {
+        "max_steps": 8,
+        "enable_context_summary": false
+      },
+      "turns": [
+        {
+          "id": "explain",
+          "conversation": "main",
+          "input": {
+            "question": "请结合两讲课程资料，定位并对比 Flash Attention 和 KV cache 各自省的是哪一类开销。"
+          },
+          "gold": {
+            "required_concepts": [
+              "Flash Attention 通过分块与不在片上工作台存放随序列长度 L 增长的中间量，省的是显存读写/访存（IO）开销",
+              "KV cache 把前面已生成 token 的 Key 和 Value 存下来，省的是自回归生成时的重复计算开销"
+            ],
+            "evidence_targets": [
+              {
+                "asset": "hy_flash",
+                "seconds": [
+                  873,
+                  916
+                ],
+                "modality": "text"
+              },
+              {
+                "asset": "hy_kv",
+                "seconds": [
+                  181,
+                  224
+                ],
+                "modality": "text"
+              }
+            ],
+            "require_all_evidence": true,
+            "expected_route": "agent"
+          },
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "cross_long_context",
+      "family": "cross_long_context",
+      "split": "dev",
+      "tags": [
+        "cross_material",
+        "video",
+        "retrieval"
+      ],
+      "settings": {
+        "max_steps": 8,
+        "enable_context_summary": false
+      },
+      "turns": [
+        {
+          "id": "explain",
+          "conversation": "main",
+          "input": {
+            "question": "请结合第四讲和 KV cache 这一讲的课程资料，定位并对比把长上下文压进固定大小状态与只让注意力看滑动窗口各自的代价。"
+          },
+          "gold": {
+            "required_concepts": [
+              "第四讲指出状态空间/固定状态模型需权衡上下文长度与状态大小，状态过小时难以无损压缩长上下文信息",
+              "KV cache 一讲指出滑动窗口每层只看局部窗口，要靠堆叠层数才能把感受野扩回更远位置"
+            ],
+            "evidence_targets": [
+              {
+                "asset": "cs4_video",
+                "seconds": [
+                  2022,
+                  2066
+                ],
+                "modality": "text"
+              },
+              {
+                "asset": "hy_kv",
+                "seconds": [
+                  1059,
+                  1103
+                ],
+                "modality": "text"
+              }
+            ],
+            "require_all_evidence": true,
+            "expected_route": "agent"
+          },
+          "actions": []
+        }
+      ]
+    },
+    {
+      "id": "cross_kv_reduce",
+      "family": "cross_kv_reduce",
+      "split": "dev",
+      "tags": [
+        "cross_material",
+        "video",
+        "retrieval"
+      ],
+      "settings": {
+        "max_steps": 8,
+        "enable_context_summary": false
+      },
+      "turns": [
+        {
+          "id": "explain",
+          "conversation": "main",
+          "input": {
+            "question": "KV cache 剪枝，和第十讲列的减小 KV cache 的做法，是同一类办法吗？各自的前提是什么？请结合两讲资料定位原文并对比。"
+          },
+          "gold": {
+            "required_concepts": [
+              "不是同一类办法：KV cache 剪枝依据多数 K/V 后续很少被用到而丢弃部分已存内容",
+              "第十讲列出的是跨层/跨头/降维（如 GQA/MQA）、局部注意力、线性注意力等结构改造，前提是不损伤模型准确率"
+            ],
+            "evidence_targets": [
+              {
+                "asset": "hy_kv",
+                "seconds": [
+                  1410,
+                  1452
+                ],
+                "modality": "text"
+              },
+              {
+                "asset": "cs10_video",
+                "seconds": [
+                  3840,
+                  3884
+                ],
+                "modality": "text"
+              }
+            ],
+            "require_all_evidence": true,
+            "expected_route": "agent"
+          },
+          "actions": []
+        }
+      ]
+    }
+  ]
+}

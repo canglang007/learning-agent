@@ -48,6 +48,10 @@ PLACEHOLDER = re.compile(
 # 文档里的中文占位说明，例如“这里填访问口令”。
 PLACEHOLDER_HINTS = ("你的", "你的密钥", "这里", "填", "口令", "密钥", "示例")
 IPV4 = re.compile(r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?![\d.])")
+# uv.lock 里的四段包版本号（如 opencv-python 的 X.Y.Z.W）不是 IPv4；URL 主机段仍按 IPv4 检查。
+LOCKFILE_VERSION = re.compile(
+    r'(?:version\s*=\s*"|-[0-9a-z_]*-|\bopencv_python-)(\d{1,3}(?:\.\d{1,3}){3})(?=["\-]|\.tar\.gz|\.whl)'
+)
 HOME_PATH = re.compile(r"/(?:Users|home)/([A-Za-z0-9._-]+)")
 
 
@@ -92,7 +96,12 @@ def line_findings(relative: str, line_number: int, line: str) -> list[str]:
             finding = finding_for(label, match)
             if finding:
                 found.append(f"{relative}:{line_number}: 疑似 {finding}")
+    lock_versions = (
+        {m.span(1) for m in LOCKFILE_VERSION.finditer(line)} if relative == "uv.lock" else set()
+    )
     for candidate in IPV4.finditer(line):
+        if candidate.span() in lock_versions:
+            continue
         address = candidate.group()
         try:
             parsed = ipaddress.ip_address(address)

@@ -10,8 +10,8 @@ Learning Agent 面向在长课程、讲义和个人资料里自学的场景。�
 
 - **多模态资料**：文字、PDF、音频、视频；PDF 支持物理页码和区域查看，扫描页可识别文字层，视频支持字幕与抽样画面。
 - **Agent 自主工具调用**：模型根据问题和工具观察选择解释、澄清、搜索、补读、看页或看帧，而不是固定检索后生成。
-- **可选自动路由**：简单问题走直答或固定检索，涉及页面、图表、视频、反馈、选中位置或跨材料对比时回到完整 Agent，保留同一套 Runtime 与记录。
-- **可选联网搜索**：默认关闭（本地优先），前端提问区可按轮次自由勾选开启（支持免 Key 的 DuckDuckGo 与 Tavily API）；外部网页结果强制标注来源与 URL，与本地资料引用严格隔离。
+- **可选自动路由**：简单问题走直答或固定检索，涉及页面、图表、视频、反馈、选中位置、外部联网、多讲次/多文本文件引用或“讲次/资料 + 对比/各自”等跨材料问题时拦截至完整 Agent，单讲次或带文件主体的纯文本文件名（如 `study-notes.md`）走固定检索，保留同一套 Runtime 与记录。
+- **可选联网搜索**：默认关闭（本地优先），前端提问区可按轮次自由勾选开启（支持免 Key 的 DuckDuckGo 与 Tavily API）；外部网页结果作为纯数据返回并强制携带 `source_type="web"` 与外部来源边界说明，与本地资料引用隔离，已补充间接提示词注入边界回归测试。
 - **连续学习**：保存当前目标、卡点、讲解尝试和用户反馈；支持主题接续与可管理的跨会话记忆。
 - **可恢复执行**：问题提交后后台执行，网页显示真实进度；刷新、断线或进程重启后按检查点恢复，可取消，可查看草稿。
 - **本地检索**：中文二元词与英文词 BM25，叠加多语言向量（默认走本机 ollama 的 `bge-m3`，可切进程内 ONNX 或 OpenAI 兼容接口），RRF 融合，交叉编码器精排（默认开启）；向量或精排不可用时明确退回上一级并说明原因，精排最高相关性过低时显式返回 `low_confidence` 提示。92 题标注集（7 讲整讲 8.8 小时 + 三份讲义，942 个分块、83 道可评分）上 Hit@5：BM25 0.40 → 混合 **0.64** → **加精排 0.81**（向量 `bge-m3`、精排 `bge-reranker-v2-m3-int8`，中文问英文讲稿跨语言子集 3.6% → 42.9% → 67.9%）。精排不能替代向量召回：只给 BM25 候选加精排是 0.55。历史口径见[检索口径沿革](docs/retrieval-history.md)。
@@ -19,15 +19,15 @@ Learning Agent 面向在长课程、讲义和个人资料里自学的场景。�
 
 ## 界面
 
-学习工作区：资料空间、连续提问、工具进度、来源回跳和评测入口。
+学习工作区：固定视口布局，左侧资料与会话栏、运行进度面板可折叠，中间对话区独立滚动并固定底部输入栏，点击资料或来源引用时在右侧独立分栏展开 PDF 页面与音视频回放。
 
 ![学习工作区](docs/images/workspace.png)
 
-评测查看页：按实验查看执行状态、模型/工具操作量、Token 与逐回合结果。
+离线评测报告页（`/evaluation`）：顶栏汇总计划回合、交付数、独立评审覆盖与中位耗时 / Token，左侧按状态筛选用例，右侧查看正式回答、评审复核结论与原文回查链接。
 
 ![评测查看页](docs/images/evaluation.png)
 
-截图来自本机演示数据，不是预写动画。
+截图来自本机演示数据与离线评测产物，不是预写动画。
 
 ## 快速开始
 
@@ -265,22 +265,75 @@ uv run learning-agent-mcp --data-root ./data --space <space_id>
 
 `examples/` 下提供了文字、PDF、媒体、长课程、检索、恢复、流式和记忆等验收脚本；`examples/verify_demo_run.py` 用网页同一套 HTTP 接口跑一次演示提问，把路由、工具序列、已验证引用和每步上下文估算导出成本地证据文件。真实模型调用会产生费用，运行前请阅读对应文档。
 
+### 系统架构
+
+```mermaid
+flowchart LR
+  subgraph UI["Web 前端"]
+    WS["学习工作区 (index.html + static/*.js)"]
+    EV["离线评测页 (/evaluation, evaluation/view.html)"]
+  end
+
+  subgraph API["API 与执行层"]
+    APP["FastAPI REST / SSE (app.py, accounts.py)"]
+    RT["后台调度与恢复 (runtime.py, run_store.py, execution_store.py)"]
+    ROUTE["确定性路由 (routing.py: direct / fixed_rag / agent)"]
+  end
+
+  subgraph CORE["Agent 与工具层"]
+    AGENT["教学循环与上下文预算 (agent.py, context.py, summaries.py)"]
+    STATE["学习状态与跨会话记忆 (learning.py, memory.py)"]
+    TOOLS["资料/页面/视频与联网工具 (tools.py, web_search.py)"]
+    RET["混合检索与精排 (retrieval.py: BM25 + bge-m3 + bge-reranker)"]
+  end
+
+  subgraph DATA["本地存储与后台处理"]
+    STORE["SQLite 与本地文件 (store.py)"]
+    WORKER["媒体/ASR/OCR/索引 Worker (worker.py, jobs.py, media.py, ocr.py)"]
+  end
+
+  subgraph EXT["外部模型与离线工具"]
+    LLM["OpenAI 兼容模型接口 (provider.py)"]
+    EVAL["离线评测与质量门禁 (evaluation/)"]
+    MCP["只读 MCP 服务 (mcp_server.py)"]
+  end
+
+  WS --> APP
+  EV --> APP
+  APP --> RT
+  RT --> ROUTE
+  ROUTE --> AGENT
+  AGENT <--> STATE
+  AGENT --> TOOLS
+  AGENT --> LLM
+  TOOLS --> RET
+  TOOLS --> STORE
+  RET --> STORE
+  RT --> STORE
+  WORKER <--> STORE
+  EVAL --> APP
+  EVAL --> STORE
+  MCP --> STORE
+```
+
 ### 项目结构
 
 ```text
 src/learning_agent/
   app.py            FastAPI 入口、REST 与 SSE
   runtime.py        问答调度、状态机、取消与恢复
+  routing.py        direct / fixed_rag / agent 确定性路由
   run_store.py      运行提交、幂等与终态事务
   execution_store.py 检查点与外部操作账目
   agent.py          Agent 教学循环
   context.py        上下文预算、选择与摘要
-  tools.py          资料读取、页面/视频查看与交付工具
-  retrieval.py      BM25、向量与 RRF 检索
+  tools.py          资料读取、页面/视频查看、外部联网与交付工具
+  web_search.py     可选外部网页检索封装（DuckDuckGo / Tavily）
+  retrieval.py      BM25、向量、RRF 融合、精排与低置信度标记
   memory.py         学习主题、接续设置与记忆
   store.py          SQLite 持久化
-  worker.py         回放、ASR 与索引后台任务
-  evaluation/       评测运行、采集、评分与对比
+  worker.py         回放、ASR、OCR 与索引后台任务
+  evaluation/       评测运行、采集、评分、对比与离线报告页
 
 examples/           可运行示例与验收脚本
 evals/              公开评测任务定义
@@ -317,7 +370,12 @@ notes/              自用设计与复盘笔记（不提交）
 
 ## 当前状态
 
-- 工程回归：307 项测试（本机 306 项通过、1 项因环境缺条件跳过）；CI 运行公开检查、pytest、ruff、评测完整性检查和 Docker build。
+- 工程回归：312 项测试（本机 311 项通过、1 项因未安装可选 `mcp` 依赖跳过）；CI 运行公开检查、pytest、ruff、评测完整性检查和 Docker build。
+- 2026-12 已落地改动：主工作区固定视口与右侧独立资料阅读分栏、新版 `/evaluation` 离线评测报告页、可选外部联网搜索及间接提示词注入边界回归测试、精排低置信度提示标记（`low_confidence`，Top-1 融合分 `< 0.25`）、跨讲与纯文本文件名自动路由规则，以及 `execution_store.py` 按 `max_steps` 伸缩的观察工具上限与 `deliver_explanation` 终态豁免。
+- 2026-12-29 本机真跑账目（`gpt-6-sol` + `bge-m3` + `bge-reranker-v2-m3-int8`，详见[评测结果](docs/evaluation-results.md)与[多模态评测](docs/multimodal-eval.md)）：
+  - 跨讲 4 题端到端对照（`evals/cross-lecture-v1.json`）：单次 `fixed_rag` 逐目标 1/8、双目标 0/4、裁判 0/4；Agent 多步取证达逐目标 5/8、双目标 1/4（修复工具上限后 v5 中 `cross_kv_reduce` 亦实现双目标全中）。
+  - 自动路由 28 Case / 56 轮 × 2 变体（`evals/routing-v1.json`，112 轮）：`auto` 路由准确率 55/55（100%），全量主模型 Token 降 17.5%（同口径 50 配对回合降 14.9%，其中 `fixed_rag` 桶降 89.1%、P50 39.5s→10.7s），工具调用降 24.4%，证据检查 13/18→14/18，独立裁判 48/52 vs 49/54（0 严重错误）。
+  - 能力评测 v5 全量（`evals/learning-core-v5.json`，36 Case / 72 轮）：交付 68/72（原 v4 56 轮 56/56 全交付），图像/联合证据 10/10，状态校验 8/8，记忆校验 3/3，独立裁判复核 68/68（64/68 通过、0 严重错误），已冻结基线 `evals/quality-baseline-v5.json` 并通过 `gate` 检查。
 - 本地 Docker build/run 与 Compose 配置已验证；GitHub Actions 绿色。
 - 已有自包含演示数据、自动路由、只读 MCP、基线结果表和 3–5 分钟演示脚本。
 - 小型实例实测：1 核 1 GiB 上三路并发提问全部完成，进程常驻约 210 MB；耗时受模型服务影响明显（27–77 秒）。
@@ -336,4 +394,4 @@ notes/              自用设计与复盘笔记（不提交）
 - 模型能力、协议和流式支持因服务商而异；Responses 与部分网关的组合仍以实际验证为准。
 - 评测覆盖工程路径和开发过程复核，不宣称真人学习收益或教学通过率。
 
-更新于：2026-11-23 19:10:00（Asia/Shanghai，UTC+08:00）
+更新于：2026-12-29 21:38:00（Asia/Shanghai，UTC+08:00）

@@ -23,6 +23,11 @@ def report(root, *, include_content=False, readonly=False):
                 else {"checks": [], "findings": []}
             )
             reviews = ledger.records(f"review:{trial['id']}:{spec['id']}:")
+            route_event = next(
+                (e for e in trace.get("events", []) if e.get("type") == "route.selected"),
+                None,
+            )
+            route_payload = (route_event or {}).get("payload") or {}
             row = {
                 "trial_id": trial["id"],
                 "variant": trial["variant"],
@@ -35,6 +40,8 @@ def report(root, *, include_content=False, readonly=False):
                 if trace.get("state") == "budget_exhausted"
                 else item["status"],
                 "runtime_state": trace.get("state"),
+                "route": route_payload.get("route"),
+                "route_reason": route_payload.get("reason"),
                 "latency": trace.get("latency", {}),
                 "accepted_s": item.get("accepted_s"),
                 "timing_comparable": not any(

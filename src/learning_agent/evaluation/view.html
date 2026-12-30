@@ -204,7 +204,15 @@ const STATE_TEXT={
   preparation_failed:'环境准备失败',
   not_started:'未开始',
 };
-const REVIEW_TEXT={pass:'复核通过',fail:'复核未通过',pending:'待复核'};
+const REVIEW_TEXT={pass:'复核通过',fail:'复核未通过',needs_review:'需人工核查',pending:'待复核'};
+
+function reviewOutcome(review){
+  if(!review||review.status!=='complete')return 'pending';
+  const vals=Object.values(review.criteria||{});
+  if(review.serious_error||vals.includes('fail'))return 'fail';
+  if(vals.length&&vals.every(v=>v==='pass'))return 'pass';
+  return 'needs_review';
+}
 
 function el(tag,text,parent,cls){
   const n=document.createElement(tag);
@@ -215,7 +223,7 @@ function el(tag,text,parent,cls){
 }
 function badgeClass(status){
   if(status==='completed'||status==='pass')return 'ok';
-  if(status==='budget_exhausted'||status==='pending')return 'warn';
+  if(status==='budget_exhausted'||status==='pending'||status==='needs_review')return 'warn';
   if(status==='failed'||status==='interrupted'||status==='blocked'||status==='fail')return 'bad';
   return 'neutral';
 }
@@ -253,8 +261,9 @@ function renderList(){
   const list=$('case-list');list.replaceChildren();
   const filtered=rows.filter(r=>{
     const isOk=r.status==='completed'||r.status==='budget_exhausted';
-    if(currentFilter==='ok')return isOk;
-    if(currentFilter==='issue')return !isOk||r.review?.status==='fail';
+    const rev=reviewOutcome(r.review);
+    if(currentFilter==='ok')return isOk&&rev!=='fail';
+    if(currentFilter==='issue')return !isOk||rev==='fail'||rev==='needs_review';
     return true;
   });
   if(!filtered.length){
@@ -268,7 +277,7 @@ function renderList(){
     el('span',`${row.case_id} · ${row.turn_id}`,head);
     el('span',STATE_TEXT[row.status]||row.status,head,'badge '+badgeClass(row.status));
     const meta=el('div',undefined,item,'case-meta');
-    const rev=row.review?.status||'pending';
+    const rev=reviewOutcome(row.review);
     el('span',`复核：${REVIEW_TEXT[rev]||rev}`,meta);
     el('span',`耗时：${row.latency?.wall_s!=null?row.latency.wall_s.toFixed(1)+'s':'—'}`,meta);
     if(row.latency?.first_draft_s!=null)el('span',`首字：${row.latency.first_draft_s.toFixed(1)}s`,meta);
@@ -299,7 +308,7 @@ async function detail(row){
   // 2. 评审复核结论
   const s2=el('div',undefined,box,'detail-section');
   el('h3','独立评审复核与规则检查',s2);
-  const revStatus=item.review?.status||'pending';
+  const revStatus=reviewOutcome(item.review);
   el('span',`复核结果：${REVIEW_TEXT[revStatus]||revStatus}`,s2,'badge '+badgeClass(revStatus));
   const timingNote=`总耗时：${row.latency?.wall_s!=null?row.latency.wall_s.toFixed(2)+' 秒':'未知'}`+(row.latency?.first_draft_s!=null?` · 首字响应：${row.latency.first_draft_s.toFixed(2)} 秒`:'');
   el('p',timingNote,s2).style.fontSize='12px';

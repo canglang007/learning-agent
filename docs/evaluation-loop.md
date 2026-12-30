@@ -1,6 +1,6 @@
 # 评测闭环：跑出来的结果怎么回到开发
 
-更新于：2026-11-17（Asia/Shanghai，UTC+08:00）。
+更新于：2026-12-29（Asia/Shanghai，UTC+08:00）。
 
 [统一评测](evaluation.md) 和 [本机结果](evaluation-results.md) 讲评测模块本身。这篇只讲一件事：跑完评测之后，结果去了哪里，下次改代码怎么知道有没有改坏。
 
@@ -96,7 +96,7 @@ uv run python -m learning_agent.evaluation promote-cases \
 
 
 
-## 真改过的三次
+## 真改过的几次
 
 这几件事都不是设计稿，是实际发生过、又回头验证过的。
 
@@ -105,6 +105,8 @@ uv run python -m learning_agent.evaluation promote-cases \
 | 路由第一版省了 57% Token，但把追问也降级了，内容复核掉到 5/6。错在把两个百分比说成分母相同 | `docs/evaluation-results.md` | 规定有历史回合时，追问一律回 Agent | 回到 6/6，还是省了约 26% Token |
 | 早期回答把 `inspect_page` 这类内部工具名直接说给学生听 | 真实网页验收 | 改学生侧提示词 | 重新验收过；原来的评测结果留着，没用新提示去覆盖旧证据 |
 | 第一次工具调用拿文件名当资料 ID，白跑出一个 `material_not_found` | 5 步、2 次失败的真实运行 | 提示词里写清 ID 只能来自工具结果，错误文案也给出下一步 | 重跑一次：4 步、0 失败，引用和图片数量没变 |
+| 跨讲并行取证（`cross_kv_reduce`）在 12 次观察工具后调用 `deliver_explanation` 触发 `run_failed` | 阶段二 `cross-lecture-v1-agent` 与阶段三 `routing-v1-full` 连续复现 | `execution_store.py` 单轮工具上限改为 `max(12, max_steps * 2)`，并豁免终态交付工具 `deliver_explanation` | 阶段四 `multimodal-agent-v5-full-r2` 中该题以 14 次工具正常交付，双目标标注区间全中 |
+| 自动路由扫描发现提及 `study-notes.md` 的题误落到 `direct` | 阶段三上线前离线路由审计 | `routing.py` 增加纯文本文件名规则（要求含文件主体，不误伤纯格式问句） | `routing-v1-full` 55/55 路由命中（100%） |
 
 还有一种情况值得记一笔。RRF 把 Hit@5 从 0.40 拉到 0.60，看着挺漂亮，但六对端到端样本的内容复核没有显示出差异。所以文档里只写"这套标注查询上召回提高"，没写成"RRF 让讲解普遍更好"。评测在这里的作用反而是拦住了一个过度结论。
 
@@ -143,7 +145,7 @@ CI 里跑 `scripts/check_evaluation.py`，查任务集结构（id、rubric 版�
 
 ## 说之前要交代的
 
-基线只有 12 回合、3 个 Case，复核是开发 Agent 做的，不是独立人工金标准。它能当回归信号用，撑不起显著性结论。
+历史基线 `evals/quality-baseline.json` 只有 12 回合、3 个 Case（开发 Agent 复核）；2026-12-29 已新增基于 `learning-core-v5.json` 全量 72 回合冻结的 `evals/quality-baseline-v5.json`（交付 68/72、已交付 68 轮全量模型裁判复核 64/68 通过、0 严重错误，本地 `gate` 退出码 0）。两份基线均用于工程回归信号，不是独立人工金标准，不代表真人学习收益。
 
 那 12 回合里有 4 个是在实验预算下以 `budget_exhausted` 交付的，算"已交付"，但不算完整成功。`evidence_total=2` 的意思是这套任务里只有 2 个回合标了位置或模态证据目标，别讲成 12 回合都验了看图。也没有真人学习收益数据，评分不写掌握画像。
 

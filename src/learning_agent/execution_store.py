@@ -188,17 +188,23 @@ class ExecutionStore:
                     raise ModelError("先前操作已失败，本轮不自动重发")
             frozen = self.run_input(rid)
             policy = (frozen.get("execution") or {}).get("policy", {})
+            max_steps = policy.get("max_steps", 8)
+            is_delivery = (
+                purpose == "tool"
+                and isinstance(input_ref, dict)
+                and input_ref.get("name") == "deliver_explanation"
+            )
             limit = (
-                policy.get("max_steps", 8)
+                max_steps
                 if purpose == "main_model"
-                else 12
+                else max(12, max_steps * 2)
                 if purpose in {"tool", "query_embedding"}
                 else 1
             )
             used = db.execute(
                 "SELECT count(*) FROM run_operations WHERE run_id=? AND purpose=?", (rid, purpose)
             ).fetchone()[0]
-            if used >= limit:
+            if not is_delivery and used >= limit:
                 raise ModelError("本轮持久执行预算已用完，请结束后重新提问。")
             remaining = row["remaining_seconds"]
             if remaining is None:

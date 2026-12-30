@@ -187,6 +187,7 @@ ollama"的环境，不适合拿来报指标：换了它就是换了被测对象�
 | 混合 + 精排（`v2-m3-int8`） | **2.56 s** | **3.33 s** | **0.9134** | **0.1073** |
 
 - 混合 RRF 只看名次，正负样本 Top-1 分数几乎重合；叠加交叉编码器精排后，正负样本中位数拉开近 9 倍（8 道负样本中有 7 道低于 0.25）。
+- **标注复核补充（2026-12-29）**：唯一高于 0.25 的 `absent_paged`（Top-1 `0.4889`）经端到端取证核实并非误报——`cs336-lecture10.mp4` 约 79:32–81:58（4772–4918 秒）实际讲解了 PagedAttention 的碎片与分块映射，只是本地 ASR 将其转写为带空格的 `"Page Attention"`，建集时按 `"paged"` 关键词检索漏查导致误标为负例；其余 7 道确认未覆盖的负样本精排 Top-1 全部落在 `0.10–0.19`。为保持历史 92 题口径可比，原 `evals/retrieval-v5.json` 未做回溯修改，能力评测 v5 已改用数据库核实 0 命中的 `low_conf_rwkv` 与 `low_conf_qlora_nf4`。
 - `Retriever.search` 在启用精排且 Top-1 融合分低于 `0.25` 时，会显式返回 `low_confidence: true` 与提示说明，提醒模型当前资料可能未覆盖该问题，但不丢弃候选。
 
 ## 复现方式
@@ -232,4 +233,4 @@ uv run python scripts/rerank_alpha_sweep.py       # 融合权重扫描
   转写质量是这几讲的上限。
 - 只覆盖中↔英与中↔中；未测日韩、公式主导的页面。
 - 视频按时间段召回，标注粒度到秒级但分块仍是 40–45 秒，比页级更粗。
-- 跨材料对照在单次全局检索下为 0/4（top-5 槽位与单句双意图限制）；系统已在 `routing.py` 将跨材料对比拦截至完整 Agent，由 Agent 拆分子查询并按 `material_id` 多次调用 `search_materials` 取证。
+- 跨材料对照在单次全局检索下为 0/4（top-5 槽位与单句双意图限制）；系统已在 `routing.py` 将跨材料对比拦截至完整 Agent，由 Agent 拆分子查询并按 `material_id` 多次调用 `search_materials` 取证。端到端对照实测（`evals/cross-lecture-v1.json`，2026-12-29）中，单次 `fixed_rag` 逐目标 1/8、双目标 0/4，Agent 多步取证达逐目标 5/8、双目标 1/4，详见[跨材料检索方案](cross-material-retrieval-plan.md)。

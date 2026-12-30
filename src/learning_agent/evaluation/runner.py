@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import re
 import shutil
 import sqlite3
@@ -82,13 +83,14 @@ def prepare(root, bindings, settings):
         source = Path(spec["path"])
         if not source.is_file():
             raise ValueError("缺少本机资料：" + str(source))
+        display_name = spec.get("name") or source.name
         if source.suffix.lower() == ".pdf":
-            material = store.add_pdf(sid, source.name, source.read_bytes())
+            material = store.add_pdf(sid, display_name, source.read_bytes())
             mid = material["id"]
         elif source.suffix.lower() in {".txt", ".md"}:
-            mid = store.add_material(sid, source.name, source.read_text())["id"]
+            mid = store.add_material(sid, display_name, source.read_text())["id"]
         else:
-            material = store.add_media_file(sid, source.name, source, source.suffix, move=False)
+            material = store.add_media_file(sid, display_name, source, source.suffix, move=False)
             mid = material["material_id"]
             # Explicitly prepared local preview, or let the existing media worker prepare it.
             if spec.get("preview"):
@@ -127,7 +129,7 @@ def prepare(root, bindings, settings):
         stored = store.material(sid, mid)
         assets[alias] = {
             "id": mid,
-            "name": source.name,
+            "name": display_name,
             "format": stored["format"],
             "source_start_seconds": spec.get("source_start_seconds", 0),
             "transcript_source": spec.get("transcript_source"),
@@ -145,6 +147,14 @@ def prepare(root, bindings, settings):
     }
 
 
+def _link_or_copy(src, dst):
+    """隔离 trial 目录结构，同时优先硬链接只读媒体/PDF 原件，避免多讲语料按 trial 翻倍占盘。"""
+    try:
+        os.link(src, dst)
+    except OSError:
+        shutil.copy2(src, dst)
+
+
 def clone(source, target):
     target.mkdir(parents=True, exist_ok=False)
     with (
@@ -152,7 +162,7 @@ def clone(source, target):
         sqlite3.connect(target / "workspace.db") as new,
     ):
         old.backup(new)
-    shutil.copytree(source / "materials", target / "materials")
+    shutil.copytree(source / "materials", target / "materials", copy_function=_link_or_copy)
 
 
 async def checked(client, method, url, **kwargs):

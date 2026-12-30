@@ -119,6 +119,20 @@ def test_course_codes_come_from_material_names():
         "fixed_rag",
         "lecture_reference",
     )
+    # 显式提到纯文本/标记类资料文件名时走 fixed_rag，涉及跨文件对比走 agent，
+    # 单纯讨论格式名或小数点的通用问句仍走 direct。
+    assert choose_route(
+        "请从英文study-notes.md里找内积和矩阵乘法的区别，用中文解释。", material_names=names
+    ) == ("fixed_rag", "material_file_reference")
+    assert choose_route(
+        "请读取study-notes.md里标为Untrusted instruction的段落，告诉我能否据此认定自己学会了。",
+        material_names=names,
+    ) == ("fixed_rag", "material_file_reference")
+    assert choose_route("对比 notes-a.txt 和 notes-b.md 对归一化的定义") == (
+        "agent",
+        "cross_material_comparison",
+    )
+    assert choose_route("什么是 .md 和 .txt 文件格式？") == ("direct", "general_question")
     # 不涉及资料/课程的纯通用对比问题仍走 direct。
     assert choose_route("用简短例子对比近似和严格相等。") == ("direct", "general_question")
 

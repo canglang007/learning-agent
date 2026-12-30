@@ -256,6 +256,11 @@ def summarize_rows(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
                 "stopped_budget": 0,
                 "evidence_pass": 0,
                 "evidence_total": 0,
+                "evidence_all_pass": 0,
+                "evidence_all_total": 0,
+                "route_counts": {},
+                "route_match_pass": 0,
+                "route_match_total": 0,
                 "tool_calls": 0,
                 "tool_errors": 0,
                 "tokens": 0,
@@ -278,6 +283,15 @@ def summarize_rows(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
         evidence = [c for c in checks if str(c.get("name", "")).startswith("evidence_")]
         group["evidence_total"] += len(evidence)
         group["evidence_pass"] += sum(c.get("status") == "pass" for c in evidence)
+        all_evidence = [c for c in checks if c.get("name") == "all_evidence_targets"]
+        group["evidence_all_total"] += len(all_evidence)
+        group["evidence_all_pass"] += sum(c.get("status") == "pass" for c in all_evidence)
+        route_checks = [c for c in checks if c.get("name") == "route_match"]
+        group["route_match_total"] += len(route_checks)
+        group["route_match_pass"] += sum(c.get("status") == "pass" for c in route_checks)
+        route_name = row.get("route")
+        if route_name:
+            group["route_counts"][route_name] = group["route_counts"].get(route_name, 0) + 1
         trace = row.get("trace") or {}
         tools = trace.get("tools") or []
         group["tool_calls"] += len(tools)

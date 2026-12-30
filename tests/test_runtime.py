@@ -408,3 +408,59 @@ asyncio.run(main())
     finally:
         process.kill()
         process.communicate(timeout=5)
+
+
+def test_tool_budget_scales_with_max_steps_and_exempts_deliver_explanation(tmp_path):
+    """多步跨材料取证允许 max(12, max_steps*2) 次观察工具，且终态 deliver_explanation 不受其截断。"""
+    import pytest
+
+    from learning_agent.provider import ModelError
+
+    store = Store(tmp_path)
+    sid = store.space("跨讲测试")["id"]
+    cid = store.conversation(sid)["id"]
+    rid = store.submit_run(
+        cid,
+        {"client_request_id": "req-budget-1", "content": "对比两讲"},
+        {"model": "test"},
+        10,
+        execution={"policy": {"max_steps": 8, "timeout_seconds": 90}},
+    )
+    claimed, owner = store.claim_run()
+    assert claimed == rid
+    for idx in range(16):
+        op, _ = store.prepare_operation(
+            rid,
+            owner,
+            "tool",
+            1,
+            f"tool:1:{idx}",
+            {"name": "search_materials", "arguments": {"query": f"q{idx}"}},
+            1,
+        )
+        store.send_operation(rid, owner, op["id"])
+        store.complete_operation(rid, owner, op["id"], {"observation": {"ok": True}}, 0.01)
+
+    # 第 17 次普通观察工具仍受单轮预算约束。
+    with pytest.raises(ModelError, match="本轮持久执行预算已用完"):
+        store.prepare_operation(
+            rid,
+            owner,
+            "tool",
+            2,
+            "tool:2:0",
+            {"name": "read_context", "arguments": {"chunk_id": "c1"}},
+            1,
+        )
+
+    # 终态交付工具 deliver_explanation 不应被观察工具上限截断。
+    deliver_op, _ = store.prepare_operation(
+        rid,
+        owner,
+        "tool",
+        2,
+        "tool:2:1",
+        {"name": "deliver_explanation", "arguments": {"answer": "完整对比结论"}},
+        1,
+    )
+    assert deliver_op["state"] == "prepared"

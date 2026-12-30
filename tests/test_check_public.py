@@ -49,6 +49,17 @@ def test_api_key_is_flagged():
     assert not scan("LA_API_KEY=your-key")
 
 
+def test_lockfile_four_part_package_version_is_not_flagged_as_public_ip():
+    assert not CHECK.line_findings("uv.lock", 671, 'version = "5.1.0.95"')
+    assert not CHECK.line_findings(
+        "uv.lock",
+        679,
+        '{ url = "https://pypi.org/packages/opencv_python-5.1.0.95-cp37-abi3.whl" }',
+    )
+    # 锁文件里若混入真实公网 IP 地址仍必须报出。
+    assert CHECK.line_findings("uv.lock", 10, 'source = { registry = "http://20.205.19.150/simple" }')
+
+
 def test_fixture_exemption_is_narrow():
     # 这里全是坏样本，所以本文件被豁免；豁免必须只认这一个路径。
     assert CHECK.exempt("tests/test_check_public.py")
